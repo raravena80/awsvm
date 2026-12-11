@@ -1,8 +1,17 @@
 # AwsVM [![CI](https://github.com/raravena80/awsvm/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/raravena80/awsvm/actions/workflows/ci.yml) [![Release](https://img.shields.io/github/v/tag/raravena80/awsvm?label=release)](https://github.com/raravena80/awsvm/tags) [![Coverage](https://img.shields.io/badge/coverage-80%25-brightgreen)](https://github.com/raravena80/awsvm/actions/workflows/ci.yml) [![ShellCheck](https://img.shields.io/badge/ShellCheck-passing-brightgreen)](https://github.com/raravena80/awsvm/actions/workflows/ci.yml) [![MCP](https://img.shields.io/badge/MCP-stdio-blueviolet)](https://modelcontextprotocol.io) [![Apache Licensed](https://img.shields.io/badge/license-Apache2.0-blue.svg)](https://raw.githubusercontent.com/raravena80/awsvm/main/LICENSE)
 
-Simple AWS environment manager, inspired by [rvm](https://rvm.io/), with agent-first CLI structured output and a built-in MCP server.
+`awsvm` is an **agent-friendly AWS configuration and environment manager**, inspired by [rvm](https://rvm.io/), with structured JSON/JSONL output, safety guardrails (`--read-only`, `--dry-run`), configuration archiving, and a built-in **Model Context Protocol (MCP)** server.
 
-`awsvm` helps you manage multiple AWS configurations and switch between them easily. The command-line output is colorized in interactive terminals and supports machine-parseable JSON/JSONL envelopes for AI agents and automation.
+## Features
+
+- **Multiple AWS Environments (`~/.awsvm/configurations`)**: Switch `~/.aws` symlinks or export profile credentials across multiple AWS accounts and configurations.
+- **Structured Agent Output (`--output json | jsonl`)**: Emits a deterministic `RunReport` envelope (`ok`, `summary`, `results`, and actionable `error_category` enums: `validation_error`, `policy_blocked`, `not_found`).
+- **Built-in MCP Server (`awsvm mcp`)**: Native JSON-RPC 2.0 MCP server over `stdio` exposing configuration discovery, switching, export, and lifecycle tools.
+- **Agent Safety Guardrails**:
+  - `--read-only`: Blocks mutating operations (`create`, `delete`, `copy`, `rename`, `use`, `default`, `import`, `archive`, `update`) with `error_category: "policy_blocked"`.
+  - `--dry-run`: Validates parameters and target configurations without modifying directories or symlinks.
+  - `--max-output-bytes`: Caps output size and sets `truncated: true` if exceeded.
+  - `--input-json`: Accepts a structured JSON object payload overriding CLI positional arguments.
 
 ## Installation
 
@@ -20,12 +29,9 @@ Simple AWS environment manager, inspired by [rvm](https://rvm.io/), with agent-f
    ```bash
    ~/.awsvm/bin/awsvm init
    ```
-   Follow the instructions on the screen to add `awsvm` to your shell's startup file (e.g., `~/.bash_profile` or `~/.zshrc`).
+   Add the printed `eval "$(~/.awsvm/bin/awsvm init -)"` line to your shell profile (`~/.bash_profile`, `~/.zshenv`, or `~/.config/fish/config.fish`) and reload your shell.
 
-4. **Reload your shell:**
-   Open a new terminal window or source your profile file (e.g., `source ~/.bash_profile`).
-
-5. **(Optional) Import your old configuration:**
+4. **(Optional) Import your previous configuration:**
    ```bash
    awsvm create old_config
    mv ~/.aws.bak/* ~/.awsvm/configurations/old_config/
@@ -34,101 +40,109 @@ Simple AWS environment manager, inspired by [rvm](https://rvm.io/), with agent-f
 
 ## Usage
 
-`awsvm` works by maintaining a set of configurations in the `~/.awsvm/configurations` directory. Each configuration is a directory containing your AWS config files.
+```text
+Usage:
+  awsvm [global-flags] <command> [<args>]
+  awsvm <config_name>
 
-### `awsvm use {config_name}`
-Switch to a different AWS configuration. This command works by creating a symlink from `~/.aws` to the selected configuration directory (`~/.awsvm/configurations/{config_name}`).
+Available Commands:
+  use <config>                         Switch to the specified AWS configuration
+  list                                 List all available awsvm configurations
+  inventory                            Output structured JSON inventory of all configurations and profiles
+  current                              Show the currently active configuration
+  default [config]                     Switch to your default configuration, or set it
+  create <config>                      Create a new configuration and switch to it
+  copy <src> <dst>                     Clone an existing configuration to a new name
+  rename <src> <dst>                   Rename an existing configuration
+  delete <config>                      Delete a configuration from awsvm
+  edit <config>                        Open a configuration directory in $EDITOR
+  export <config> [profile] [flags]    Export AWS credentials as env vars (--env) or tar.gz (--archive)
+  archive <config> [--include-keys]    Archive a configuration to exports/<config>.tar.gz
+  import <file.tar.gz> <config>        Import an archived configuration into a new configuration
+  schema                               Output JSON Schema for CLI flags, input/output contracts, and MCP tools
+  mcp [--read-only]                    Start JSON-RPC 2.0 Model Context Protocol (MCP) server over stdio
+  prefix                               Display the root install directory of awsvm
+  update                               Update awsvm to the latest version using git
+  version                              Show the current version of awsvm
 
-**Shortcut:** You can also just type `awsvm {config_name}`.
-
-### `awsvm export {config_name} [profile] [--archive|--env] [--include-keys]`
-Export AWS credentials as environment variables, or archive a configuration directory to `exports/{config_name}.tar.gz`.
-
-To export environment variables into your current shell session:
-```bash
-eval $(awsvm export my_config)
+Global Flags:
+  -o, --output <text|json|jsonl>       Output format (default "text")
+      --input-json <json>              Structured JSON object overriding command arguments
+      --dry-run                        Validate parameters and targets without mutating state
+      --read-only                      Block mutating operations with error_category "policy_blocked"
+      --timeout <seconds>              Execution timeout in seconds
+      --max-output-bytes <bytes>       Maximum output size in bytes before truncation
+  -h, --help                           Show help for awsvm or a subcommand
+  -v, --version                        Show version information
 ```
-This sets `AWS_PROFILE`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN` (if available), and `AWS_DEFAULT_REGION`.
 
-To create a tar.gz archive of a configuration (excluding `.pem` keys unless `--include-keys` is passed):
+## Examples
+
+Switch to an AWS configuration (or use the shorthand `awsvm <config>`):
 ```bash
-awsvm export my_config --archive
+$ awsvm use staging
 # or
-awsvm archive my_config --include-keys
+$ awsvm staging
 ```
 
-### `awsvm import {archive_file} {config_name}`
-Import an archived configuration `.tar.gz` file into a new configuration directory.
+Export AWS credentials as environment variables (`AWS_PROFILE`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`, `AWS_DEFAULT_REGION`) into your current shell:
+```bash
+$ eval "$(awsvm export staging admin)"
+```
 
-### `awsvm list`
-List all available configurations. The current and default configurations are marked.
+Archive and import a configuration (excluding `.pem` keys by default unless `--include-keys` is passed):
+```bash
+$ awsvm archive staging
+$ awsvm import ~/.awsvm/exports/staging.tar.gz staging-copy
+```
 
-### `awsvm inventory`
-Output a structured JSON inventory of all configurations, their active/default status, and discovered profiles/regions (without exposing secret keys).
+Inspect all configurations and profiles as structured JSON:
+```bash
+$ awsvm inventory
+```
 
-### `awsvm create {config_name}`
-Create a new, empty configuration directory and switch to it.
+Run a command in agent JSON mode with `--input-json` and `--dry-run`:
+```bash
+$ awsvm --output json --dry-run --input-json '{"config":"production"}' create
+```
 
-### `awsvm delete {config_name}`
-Delete a configuration.
+Start the MCP server over `stdio` (in read-only mode):
+```bash
+$ awsvm mcp --read-only
+```
 
-### `awsvm copy {source} {destination}`
-Copy an existing configuration to a new one.
-
-### `awsvm rename {old_name} {new_name}`
-Rename a configuration (preserving `current` and `default` symlinks if they point to `old_name`).
-
-### `awsvm default [config_name]`
-Set the default configuration, or switch to the default configuration when called with no arguments.
-
-### `awsvm edit {config_name}`
-Open a configuration directory in your default editor (`$EDITOR`).
-
-### `awsvm current`
-Display the name of the current configuration.
-
-### `awsvm update`
-Update `awsvm` to the latest version from the git repository.
-
-## Agent-First CLI & MCP Server
-
-`awsvm` includes first-class support for AI agents (Claude Code, Antigravity, Codex):
-
-- **Structured Output (`--output json|jsonl` / `-o json`)**: Returns a standard `RunReport` envelope (`ok`, `summary`, `results`, `error_category`).
-- **Structured Input (`--input-json '{...}'`)**: Pass parameters as a JSON object without shell quoting hazards.
-- **Safety Guardrails (`--dry-run`, `--read-only`, `--max-output-bytes`)**: Preview operations safely or block mutating commands with `error_category: "policy_blocked"`.
-- **Self-Discovery (`awsvm schema`, `awsvm inventory`)**: Inspect CLI contracts, JSON schemas, and configured profiles.
-- **MCP Server (`awsvm mcp [--read-only]`)**: Built-in JSON-RPC 2.0 Model Context Protocol server over `stdio`.
-- **Bundled Skill ([SKILL.md](file:///Users/raravena/git/awsvm/SKILL.md))**: Ready-to-use agent skill definition.
-
-## Configuration
+## Configuration (`~/.awsvm/configurations/<name>`)
 
 Each configuration is a directory inside `~/.awsvm/configurations/`. When you switch to a configuration with `awsvm use`, this directory is symlinked to `~/.aws`.
 
-A typical configuration directory can contain:
-* `credentials`: A file in INI format containing your AWS access keys.
+- `credentials`: INI file containing AWS credentials:
   ```ini
   [default]
   aws_access_key_id = YOUR_ACCESS_KEY
   aws_secret_access_key = YOUR_SECRET_KEY
   ```
-* `config`: A file in INI format for other settings, like the default region.
+- `config`: INI file containing region and profile settings:
   ```ini
   [default]
   region = us-east-1
+
+  [profile admin]
+  region = us-west-2
   ```
-* Other files, like PEM keys for EC2 instances.
 
 ## Handy Prompt Function
 
-You can use `awsvm current` in your `PS1` to see your current config in your prompt:
+Include `awsvm current` in your `PS1` to display your active AWS configuration in your shell prompt:
 ```bash
 PS1="\$(awsvm current) $ "
 ```
 
+## AI Agent Integration
+
+See [SKILL.md](SKILL.md) for instructions on using `awsvm` from Claude Code, Antigravity, Codex, or any MCP-compatible client.
+
 ## Running Tests
 
-Run the BATS test suite locally:
 ```bash
 ./test/test.sh
 ```
