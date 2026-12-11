@@ -1,4 +1,4 @@
-# AwsVM [![CI](https://github.com/raravena80/awsvm/actions/workflows/ci.yml/badge.svg)](https://github.com/raravena80/awsvm/actions/workflows/ci.yml) [![Apache Licensed](https://img.shields.io/badge/license-Apache2.0-blue.svg)](https://raw.githubusercontent.com/raravena80/awsvm/main/LICENSE)
+# AwsVM [![CI](https://github.com/raravena80/awsvm/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/raravena80/awsvm/actions/workflows/ci.yml) [![Apache Licensed](https://img.shields.io/badge/license-Apache2.0-blue.svg)](https://raw.githubusercontent.com/raravena80/awsvm/main/LICENSE)
 
 Simple AWS environment manager, inspired by [rvm](https://rvm.io/), with agent-first CLI structured output and a built-in MCP server.
 
