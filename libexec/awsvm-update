@@ -28,7 +28,7 @@ if [ -z "$latest_rev" ]; then
   if __awsvm_is_json; then
     __awsvm_emit_success "update" "Already up to date." "{\"updated\":false}"
   else
-    printf "${AWSVM_COLOR_YELLOW}Already up to date.${AWSVM_COLOR_RESET}\n"
+    printf "%bAlready up to date.%b\n" "$AWSVM_COLOR_YELLOW" "$AWSVM_COLOR_RESET"
   fi
   exit 0
 fi
@@ -40,7 +40,7 @@ if [ "$diff" -eq 0 ]; then
     t_esc="$(__awsvm_json_escape "$tag")"
     __awsvm_emit_success "update" "Already up to date." "{\"updated\":false,\"tag\":${t_esc}}"
   else
-    printf "${AWSVM_COLOR_YELLOW}Already up to date.${AWSVM_COLOR_RESET}\n"
+    printf "%bAlready up to date.%b\n" "$AWSVM_COLOR_YELLOW" "$AWSVM_COLOR_RESET"
   fi
 else
   git reset --hard "$tag"
@@ -48,6 +48,6 @@ else
     t_esc="$(__awsvm_json_escape "$tag")"
     __awsvm_emit_success "update" "Updated to $tag!" "{\"updated\":true,\"tag\":${t_esc}}"
   else
-    printf "${AWSVM_COLOR_GREEN}Updated to %s!${AWSVM_COLOR_RESET}\n" "$tag"
+    printf "%bUpdated to %s!%b\n" "$AWSVM_COLOR_GREEN" "$tag" "$AWSVM_COLOR_RESET"
   fi
 fi

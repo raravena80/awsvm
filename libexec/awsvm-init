@@ -2,11 +2,11 @@
 set -e
 
 print=""
-if [ "$1" = "-" ]; then
+if [ "${1:-}" = "-" ]; then
   print=1
   shift
 fi
-shell="$1"
+shell="${1:-}"
 if [ -z "$shell" ]; then
   shell="$(ps c -p "$PPID" -o 'ucomm=' 2>/dev/null || true)"
   shell="${shell##-}"
@@ -15,11 +15,12 @@ if [ -z "$shell" ]; then
 fi
 
 resolve_link() {
-  $(type -p greadlink readlink | head -1) $1
+  $(type -p greadlink readlink | head -1) "$1"
 }
 
 abs_dirname() {
-  local cwd="$(pwd)"
+  local cwd
+  cwd="$(pwd)"
   local path="$1"
 
   while [ -n "$path" ]; do
@@ -37,13 +38,13 @@ root="$(abs_dirname "$0")/.."
 if [ -z "$print" ]; then
   case "$shell" in
   bash )
-    profile='~/.bash_profile'
+    profile="$HOME/.bash_profile"
     ;;
   zsh )
-    profile='~/.zshenv'
+    profile="$HOME/.zshenv"
     ;;
   * )
-    profile='your profile'
+    profile="your profile"
     ;;
   esac
 
@@ -73,7 +74,7 @@ bash | zsh )
   ;;
 esac
 
-commands=(`awsvm commands --sh`)
+IFS=$'\n' read -r -d '' -a commands < <(awsvm commands --sh && printf '\0')
 IFS="|"
 case "$shell" in
 fish )

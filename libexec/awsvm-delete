@@ -48,12 +48,12 @@ if ! __awsvm_is_dry_run; then
     rm -f "$current_path"
   fi
 
-  rm -rf "$_AWSVM_ROOT/$config_path"
+  rm -rf "${_AWSVM_ROOT:?}/${config_path:?}"
 fi
 
 if __awsvm_is_json; then
   cfg_esc="$(__awsvm_json_escape "$config")"
   __awsvm_emit_success "$config" "Removed $config" "{\"config\":${cfg_esc},\"deleted\":true}"
 else
-  printf "${AWSVM_COLOR_GREEN}Removed %s${AWSVM_COLOR_RESET}\n" "$config"
+  printf "%bRemoved %s%b\n" "$AWSVM_COLOR_GREEN" "$config" "$AWSVM_COLOR_RESET"
 fi

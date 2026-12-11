@@ -76,6 +76,6 @@ if [ -d "$_AWSVM_ROOT/$configurations" ]; then
 fi
 
 echo
-printf "${AWSVM_COLOR_GREEN}=>${AWSVM_COLOR_RESET} - current\n"
-printf "${AWSVM_COLOR_GREEN}*=${AWSVM_COLOR_YELLOW}${AWSVM_COLOR_RESET} - current and default\n"
-printf "${AWSVM_COLOR_YELLOW}*${AWSVM_COLOR_RESET}  - default\n"
+printf "%b=>%b - current\n" "$AWSVM_COLOR_GREEN" "$AWSVM_COLOR_RESET"
+printf "%b*=%b%b - current and default\n" "$AWSVM_COLOR_GREEN" "$AWSVM_COLOR_YELLOW" "$AWSVM_COLOR_RESET"
+printf "%b*%b  - default\n" "$AWSVM_COLOR_YELLOW" "$AWSVM_COLOR_RESET"

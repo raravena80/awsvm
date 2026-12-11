@@ -36,7 +36,7 @@ if __awsvm_is_json; then
   path_esc="$(__awsvm_json_escape "$_AWSVM_ROOT/$config_path")"
   __awsvm_emit_success "$config" "Created configuration: $config" "{\"config\":${cfg_esc},\"path\":${path_esc}}"
 else
-  printf "${AWSVM_COLOR_GREEN}Creating configuration: %s${AWSVM_COLOR_RESET}\n" "$config"
-  printf "${AWSVM_COLOR_GREEN}Using aws config \"%s\"${AWSVM_COLOR_RESET}\n" "$config"
-  printf "${AWSVM_COLOR_YELLOW}Copy your file credentials to ~/.aws and run 'aws help'${AWSVM_COLOR_RESET}\n"
+  printf "%bCreating configuration: %s%b\n" "$AWSVM_COLOR_GREEN" "$config" "$AWSVM_COLOR_RESET"
+  printf "%bUsing aws config \"%s\"%b\n" "$AWSVM_COLOR_GREEN" "$config" "$AWSVM_COLOR_RESET"
+  printf "%bCopy your file credentials to ~/.aws and run 'aws help'%b\n" "$AWSVM_COLOR_YELLOW" "$AWSVM_COLOR_RESET"
 fi
