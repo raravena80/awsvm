@@ -179,6 +179,61 @@ teardown() {
 
   run "$(awsvm prefix)/libexec/awsvm" version
   [ "$status" -eq 0 ]
+
+  run awsvm status
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Active Config:"* ]]
+
+  run awsvm --output json status
+  [ "$status" -eq 0 ]
+  echo "$output" | jq -e '.ok == true and .results[0].details.current == "example"' >/dev/null
+
+  run awsvm local --complete
+  [ "$status" -eq 0 ]
+
+  local tmp_proj
+  tmp_proj="$(mktemp -d)"
+  pushd "$tmp_proj" > /dev/null
+  awsvm create cmd_test > /dev/null
+  awsvm use example > /dev/null
+
+  run awsvm local
+  [ "$status" -eq 1 ]
+
+  run awsvm local nonexistent_cfg
+  [ "$status" -eq 2 ]
+
+  run awsvm local cmd_test
+  [ "$status" -eq 0 ]
+  [ -f ".awsvm" ]
+  [ "$(awsvm current)" = "cmd_test" ]
+
+  awsvm use example > /dev/null
+  run awsvm local
+  [ "$status" -eq 0 ]
+  [ "$output" = "cmd_test" ]
+  [ "$(awsvm current)" = "cmd_test" ]
+
+  run awsvm --output json local
+  [ "$status" -eq 0 ]
+  echo "$output" | jq -e '.ok == true and .results[0].details.config == "cmd_test"' >/dev/null
+
+  run awsvm status
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Local (.awsvm):"* ]]
+
+  run awsvm --output json local --unset
+  [ "$status" -eq 0 ]
+  [ ! -f ".awsvm" ]
+
+  run awsvm local cmd_test
+  [ "$status" -eq 0 ]
+  run awsvm local --unset
+  [ "$status" -eq 0 ]
+  [ ! -f ".awsvm" ]
+
+  popd > /dev/null
+  rm -rf "$tmp_proj"
 }
 
 @test "error validation on copy, rename, default, and import" {

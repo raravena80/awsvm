@@ -47,7 +47,7 @@ SCHEMA_JSON=$(cat <<EOF
   "input_schema": {
     "type": "object",
     "properties": {
-      "command": { "type": "string", "enum": ["list", "inventory", "current", "use", "create", "delete", "copy", "rename", "default", "export", "archive", "import", "prefix", "version", "schema"] },
+      "command": { "type": "string", "enum": ["list", "inventory", "status", "local", "current", "use", "create", "delete", "copy", "rename", "default", "export", "archive", "import", "prefix", "version", "schema"] },
       "config": { "type": "string", "description": "Configuration name" },
       "source": { "type": "string", "description": "Source configuration name (for copy/rename)" },
       "destination": { "type": "string", "description": "Destination configuration name (for copy/rename)" },
@@ -103,6 +103,8 @@ SCHEMA_JSON=$(cat <<EOF
   "commands": [
     { "name": "list", "mutating": false, "summary": "List all available AWS configurations" },
     { "name": "inventory", "mutating": false, "summary": "Inspect all configurations, profiles, regions, and active/default status as JSON" },
+    { "name": "status", "mutating": false, "summary": "Display active configuration, default, local .awsvm override, and profile status" },
+    { "name": "local", "mutating": true, "summary": "Set, show, or apply directory-local .awsvm configuration" },
     { "name": "current", "mutating": false, "summary": "Show the currently active configuration" },
     { "name": "use", "mutating": true, "summary": "Switch the active configuration" },
     { "name": "create", "mutating": true, "summary": "Create a new configuration and switch to it" },

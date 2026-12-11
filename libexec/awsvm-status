@@ -1,0 +1,69 @@
+#!/usr/bin/env bash
+# Usage: awsvm status
+# Summary: Display active configuration, default, .awsvm local override, and profile health
+# Help: Shows a rich status overview of the active AWS configuration, default configuration, any local .awsvm override, and discovered profiles.
+
+set -e
+
+source "$_AWSVM_ROOT/share/awsvm/config.sh"
+source "$_AWSVM_ROOT/share/awsvm/colors.sh"
+source "$_AWSVM_ROOT/share/awsvm/json.sh"
+
+__awsvm_config
+
+default_config=""
+if [ -L "$default_path" ]; then
+  default_config="$(readlink "$default_path" | sed "s|^$configurations/||; s|^$_AWSVM_ROOT/$configurations/||")"
+fi
+
+local_file="$(__awsvm_find_local_file || true)"
+local_cfg=""
+if [ -n "$local_file" ]; then
+  local_cfg="$(head -n 1 "$local_file" | tr -d '[:space:]')"
+fi
+
+cfg_dir="$_AWSVM_ROOT/$configurations/$config"
+prof_objs=()
+prof_names=()
+if [ -n "$config" ] && [ -d "$cfg_dir" ]; then
+  while IFS= read -r p; do
+    [ -z "$p" ] && continue
+    prof_names+=("$p")
+    reg="$(__awsvm_get_ini_value "$cfg_dir/config" "$p" "region")"
+    ak="$(__awsvm_get_ini_value "$cfg_dir/credentials" "$p" "aws_access_key_id")"
+    [ -z "$ak" ] && ak="$(__awsvm_get_ini_value "$cfg_dir/config" "$p" "aws_access_key_id")"
+    st="$(__awsvm_get_ini_value "$cfg_dir/credentials" "$p" "aws_session_token")"
+    [ -z "$st" ] && st="$(__awsvm_get_ini_value "$cfg_dir/config" "$p" "aws_session_token")"
+    has_ak="false"
+    has_st="false"
+    [ -n "$ak" ] && has_ak="true"
+    [ -n "$st" ] && has_st="true"
+    p_esc="$(__awsvm_json_escape "$p")"
+    r_esc="$(__awsvm_json_escape "$reg")"
+    prof_objs+=("{\"name\":${p_esc},\"region\":${r_esc},\"has_credentials\":${has_ak},\"has_session_token\":${has_st}}")
+  done < <(__awsvm_list_profiles "$cfg_dir")
+fi
+
+if __awsvm_is_json; then
+  prof_joined=""
+  for i in "${!prof_objs[@]}"; do
+    if [ "$i" -gt 0 ]; then
+      prof_joined="${prof_joined},${prof_objs[$i]}"
+    else
+      prof_joined="${prof_objs[$i]}"
+    fi
+  done
+  cur_esc="$(__awsvm_json_escape "$config")"
+  def_esc="$(__awsvm_json_escape "$default_config")"
+  loc_esc="$(__awsvm_json_escape "$local_cfg")"
+  lf_esc="$(__awsvm_json_escape "$local_file")"
+  details="{\"current\":${cur_esc},\"default\":${def_esc},\"local_config\":${loc_esc},\"local_file\":${lf_esc},\"profiles\":[${prof_joined}]}"
+  __awsvm_emit_success "${config:-none}" "Current: ${config:-none}, Default: ${default_config:-none}" "$details"
+else
+  printf "%bActive Config:%b  %s\n" "$AWSVM_COLOR_BOLD" "$AWSVM_COLOR_RESET" "${config:-none}"
+  printf "%bDefault Config:%b %s\n" "$AWSVM_COLOR_BOLD" "$AWSVM_COLOR_RESET" "${default_config:-none}"
+  if [ -n "$local_file" ]; then
+    printf "%bLocal (.awsvm):%b %s (%s)\n" "$AWSVM_COLOR_BOLD" "$AWSVM_COLOR_RESET" "$local_cfg" "$local_file"
+  fi
+  printf "%bProfiles:%b       %s\n" "$AWSVM_COLOR_BOLD" "$AWSVM_COLOR_RESET" "${prof_names[*]:-none}"
+fi

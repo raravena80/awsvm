@@ -88,6 +88,25 @@ __awsvm_get_ini_value() {
 }
 export -f __awsvm_get_ini_value
 
+# Find the nearest .awsvm file walking up from current directory
+__awsvm_find_local_file() {
+  local dir
+  dir="$(pwd -P 2>/dev/null || pwd)"
+  while [ -n "$dir" ] && [ "$dir" != "/" ]; do
+    if [ -f "$dir/.awsvm" ]; then
+      echo "$dir/.awsvm"
+      return 0
+    fi
+    dir="$(dirname "$dir")"
+  done
+  if [ -f "/.awsvm" ]; then
+    echo "/.awsvm"
+    return 0
+  fi
+  return 1
+}
+export -f __awsvm_find_local_file
+
 # List profiles available inside a configuration directory
 __awsvm_list_profiles() {
   local cfg_dir="$1"

@@ -5,15 +5,36 @@
 ## Features
 
 - **Multiple AWS Environments (`~/.awsvm/configurations`)**: Switch `~/.aws` symlinks or export profile credentials across multiple AWS accounts and configurations.
+- **Per-Directory `.awsvm` Overrides (`awsvm local`) & Status (`awsvm status`)**: Pin a project directory to a specific AWS configuration via `.awsvm` and inspect active/default/local configurations and profile health at a glance.
 - **Structured Agent Output (`--output json | jsonl`)**: Emits a deterministic `RunReport` envelope (`ok`, `summary`, `results`, and actionable `error_category` enums: `validation_error`, `policy_blocked`, `not_found`).
 - **Built-in MCP Server (`awsvm mcp`)**: Native JSON-RPC 2.0 MCP server over `stdio` exposing configuration discovery, switching, export, and lifecycle tools.
 - **Agent Safety Guardrails**:
-  - `--read-only`: Blocks mutating operations (`create`, `delete`, `copy`, `rename`, `use`, `default`, `import`, `archive`, `update`) with `error_category: "policy_blocked"`.
+  - `--read-only`: Blocks mutating operations (`create`, `delete`, `copy`, `rename`, `use`, `default`, `local`, `import`, `archive`, `update`) with `error_category: "policy_blocked"`.
   - `--dry-run`: Validates parameters and target configurations without modifying directories or symlinks.
   - `--max-output-bytes`: Caps output size and sets `truncated: true` if exceeded.
   - `--input-json`: Accepts a structured JSON object payload overriding CLI positional arguments.
 
+## Architecture
+
+```mermaid
+flowchart LR
+    Actor["Human Operator / AI Agent"] --> Entry["awsvm CLI or MCP Server (stdio)"]
+    Entry --> Guard["Safety Guardrails (--read-only / --dry-run)"]
+    Guard --> Store["~/.awsvm/configurations/<env>"]
+    Store --> Symlink["~/.aws Symlink (awsvm use / local)"]
+    Store --> EnvVars["Shell Env Vars (awsvm export --env)"]
+    Store --> Archive["Tarball Backup (awsvm archive / import)"]
+```
+
 ## Installation
+
+### Via Homebrew (macOS & Linux)
+
+```bash
+brew install raravena80/tap/awsvm
+```
+
+### Manual Installation
 
 1. **Backup your existing AWS configuration (if any):**
    ```bash
@@ -47,6 +68,8 @@ Usage:
 
 Available Commands:
   use <config>                         Switch to the specified AWS configuration
+  local [config|--unset]               Pin, show, or apply directory-local .awsvm configuration
+  status                               Show active, default, and local .awsvm config + profiles
   list                                 List all available awsvm configurations
   inventory                            Output structured JSON inventory of all configurations and profiles
   current                              Show the currently active configuration

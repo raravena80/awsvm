@@ -40,6 +40,26 @@ TOOLS_JSON=$(cat <<'EOF'
     }
   },
   {
+    "name": "awsvm_status",
+    "description": "Display active configuration, default config, local .awsvm override, and profile health.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {}
+    }
+  },
+  {
+    "name": "awsvm_local",
+    "description": "Pin, inspect, or unset a directory-local .awsvm configuration override.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "config": { "type": "string", "description": "Configuration name to write to .awsvm" },
+        "unset": { "type": "boolean", "description": "Remove .awsvm file in current directory" },
+        "dry_run": { "type": "boolean" }
+      }
+    }
+  },
+  {
     "name": "awsvm_use",
     "description": "Switch the active AWS configuration symlink.",
     "inputSchema": {
@@ -184,7 +204,7 @@ EOF
       args_json="$(printf '%s' "$line" | jq -c '.params.arguments // {}')"
       subcmd="${tool_name#awsvm_}"
       case "$subcmd" in
-        inventory|current|use|create|delete|copy|rename|default|export|list|schema)
+        inventory|current|status|local|use|create|delete|copy|rename|default|export|list|schema)
           set +e
           cmd_out="$("$_AWSVM_ROOT/bin/awsvm" --output jsonl --input-json "$args_json" "$subcmd" 2>&1)"
           cmd_status=$?

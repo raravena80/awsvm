@@ -1,0 +1,78 @@
+#!/usr/bin/env bash
+# Usage: awsvm local [CONFIG|--unset]
+# Summary: Set, show, or apply the directory-local .awsvm configuration
+# Help: Manages a local .awsvm file in the current directory to pin an AWS configuration per project.
+
+set -e
+
+source "$_AWSVM_ROOT/share/awsvm/config.sh"
+source "$_AWSVM_ROOT/share/awsvm/colors.sh"
+source "$_AWSVM_ROOT/share/awsvm/json.sh"
+
+# Provide awsvm completions
+if [ "${1:-}" = "--complete" ]; then
+  echo "--unset"
+  exec awsvm-use --complete
+fi
+
+arg="${1:-}"
+if [ -z "$arg" ] && [ -n "${AWSVM_INPUT_JSON:-}" ]; then
+  arg="$(__awsvm_input_get "config" "")"
+  unset_val="$(__awsvm_input_get "unset" "")"
+  [ "$unset_val" = "true" ] && arg="--unset"
+fi
+
+if [ "$arg" = "--unset" ]; then
+  __awsvm_check_mutating "local --unset"
+  if ! __awsvm_is_dry_run; then
+    rm -f ".awsvm"
+  fi
+  if __awsvm_is_json; then
+    __awsvm_emit_success "local" "Removed .awsvm" "{\"unset\":true}"
+  else
+    printf "%bRemoved .awsvm%b\n" "$AWSVM_COLOR_GREEN" "$AWSVM_COLOR_RESET"
+  fi
+  exit 0
+fi
+
+if [ -n "$arg" ]; then
+  if [ ! -d "$_AWSVM_ROOT/configurations/$arg" ] || [ "$arg" = "default" ]; then
+    __awsvm_emit_error "No configuration with that name was found" "not_found" 2 "$arg"
+  fi
+  __awsvm_check_mutating "local"
+  if ! __awsvm_is_dry_run; then
+    printf '%s\n' "$arg" > ".awsvm"
+    AWSVM_OUTPUT="text" awsvm-use "$arg" > /dev/null
+  fi
+  if __awsvm_is_json; then
+    c_esc="$(__awsvm_json_escape "$arg")"
+    f_esc="$(__awsvm_json_escape "$(pwd -P)/.awsvm")"
+    __awsvm_emit_success "$arg" "Set local .awsvm to $arg" "{\"config\":${c_esc},\"file\":${f_esc}}"
+  else
+    printf "%bPinned local .awsvm to \"%s\"%b\n" "$AWSVM_COLOR_GREEN" "$arg" "$AWSVM_COLOR_RESET"
+  fi
+  exit 0
+fi
+
+local_file="$(__awsvm_find_local_file || true)"
+if [ -z "$local_file" ]; then
+  __awsvm_emit_error "No .awsvm file found in current or parent directories" "not_found" 1 "local"
+fi
+
+local_cfg="$(head -n 1 "$local_file" | tr -d '[:space:]')"
+if [ -z "$local_cfg" ] || [ ! -d "$_AWSVM_ROOT/configurations/$local_cfg" ]; then
+  __awsvm_emit_error "Configuration '$local_cfg' referenced in $local_file not found" "not_found" 2 "$local_cfg"
+fi
+
+__awsvm_config
+if [ "$config" != "$local_cfg" ] && ! __awsvm_is_read_only && ! __awsvm_is_dry_run; then
+  AWSVM_OUTPUT="text" awsvm-use "$local_cfg" > /dev/null
+fi
+
+if __awsvm_is_json; then
+  c_esc="$(__awsvm_json_escape "$local_cfg")"
+  f_esc="$(__awsvm_json_escape "$local_file")"
+  __awsvm_emit_success "$local_cfg" "$local_cfg" "{\"config\":${c_esc},\"file\":${f_esc}}"
+else
+  echo "$local_cfg"
+fi
