@@ -219,5 +219,7 @@ EOF
   [ "$status" -eq 0 ]
   [ -f "$tmp_home/.claude.json" ]
   jq -e '.mcpServers.awsvm.args == ["mcp","--read-only"]' "$tmp_home/.claude.json" >/dev/null
+  run env HOME="$tmp_home" awsvm --output json mcp --install
+  [ "$status" -eq 0 ]
   rm -rf "$tmp_home"
 }

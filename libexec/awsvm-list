@@ -38,14 +38,7 @@ if __awsvm_is_json; then
   read_only="false"
   __awsvm_is_dry_run && dry_run="true"
   __awsvm_is_read_only && read_only="true"
-  joined=""
-  for i in "${!items[@]}"; do
-    if [ "$i" -gt 0 ]; then
-      joined="${joined},${items[$i]}"
-    else
-      joined="${items[$i]}"
-    fi
-  done
+  IFS=,; joined="${items[*]}"; unset IFS
   payload="{\"ok\":true,\"summary\":{\"total\":${total},\"succeeded\":${total},\"failed\":0,\"skipped\":0,\"duration_ms\":0,\"dry_run\":${dry_run},\"read_only\":${read_only}},\"results\":[${joined}]}"
   if [ "${AWSVM_OUTPUT:-}" = "json" ]; then
     printf '%s\n' "$payload" | jq .

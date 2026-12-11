@@ -45,14 +45,7 @@ if [ -n "$config" ] && [ -d "$cfg_dir" ]; then
 fi
 
 if __awsvm_is_json; then
-  prof_joined=""
-  for i in "${!prof_objs[@]}"; do
-    if [ "$i" -gt 0 ]; then
-      prof_joined="${prof_joined},${prof_objs[$i]}"
-    else
-      prof_joined="${prof_objs[$i]}"
-    fi
-  done
+  IFS=,; prof_joined="${prof_objs[*]}"; unset IFS
   cur_esc="$(__awsvm_json_escape "$config")"
   def_esc="$(__awsvm_json_escape "$default_config")"
   loc_esc="$(__awsvm_json_escape "$local_cfg")"

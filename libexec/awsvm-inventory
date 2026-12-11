@@ -49,14 +49,7 @@ if [ -d "$_AWSVM_ROOT/$configurations" ]; then
       prof_objs+=("{\"name\":${p_esc},\"region\":${r_esc},\"has_credentials\":${has_ak}}")
     done < <(__awsvm_list_profiles "$dir")
 
-    prof_joined=""
-    for i in "${!prof_objs[@]}"; do
-      if [ "$i" -gt 0 ]; then
-        prof_joined="${prof_joined},${prof_objs[$i]}"
-      else
-        prof_joined="${prof_objs[$i]}"
-      fi
-    done
+    IFS=,; prof_joined="${prof_objs[*]}"; unset IFS
 
     c_esc="$(__awsvm_json_escape "$c")"
     d_esc="$(__awsvm_json_escape "$dir")"
@@ -69,14 +62,7 @@ read_only="false"
 __awsvm_is_dry_run && dry_run="true"
 __awsvm_is_read_only && read_only="true"
 
-joined=""
-for i in "${!items[@]}"; do
-  if [ "$i" -gt 0 ]; then
-    joined="${joined},${items[$i]}"
-  else
-    joined="${items[$i]}"
-  fi
-done
+IFS=,; joined="${items[*]}"; unset IFS
 
 cur_esc="$(__awsvm_json_escape "$config")"
 def_esc="$(__awsvm_json_escape "$default_config")"

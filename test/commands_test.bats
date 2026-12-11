@@ -195,6 +195,16 @@ teardown() {
   tmp_proj="$(mktemp -d)"
   pushd "$tmp_proj" > /dev/null
   awsvm create cmd_test > /dev/null
+  cat > "$(awsvm prefix)/configurations/cmd_test/credentials" <<EOF
+[default]
+aws_access_key_id = AKIATEST
+aws_secret_access_key = SECRETTEST
+aws_session_token = TOKENTEST
+EOF
+  cat > "$(awsvm prefix)/configurations/cmd_test/config" <<EOF
+[default]
+region = us-east-1
+EOF
   awsvm use example > /dev/null
 
   run awsvm local
@@ -203,10 +213,18 @@ teardown() {
   run awsvm local nonexistent_cfg
   [ "$status" -eq 2 ]
 
-  run awsvm local cmd_test
+  run awsvm --output json local cmd_test
   [ "$status" -eq 0 ]
   [ -f ".awsvm" ]
   [ "$(awsvm current)" = "cmd_test" ]
+
+  run awsvm status
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Local (.awsvm):"* ]]
+
+  run awsvm --output json status
+  [ "$status" -eq 0 ]
+  echo "$output" | jq -e '.ok == true and (.results[0].details.profiles | length == 1)' >/dev/null
 
   awsvm use example > /dev/null
   run awsvm local
@@ -217,10 +235,6 @@ teardown() {
   run awsvm --output json local
   [ "$status" -eq 0 ]
   echo "$output" | jq -e '.ok == true and .results[0].details.config == "cmd_test"' >/dev/null
-
-  run awsvm status
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"Local (.awsvm):"* ]]
 
   run awsvm --output json local --unset
   [ "$status" -eq 0 ]
