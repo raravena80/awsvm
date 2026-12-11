@@ -104,6 +104,7 @@ jobs:
               ' coverage/test.sh/coverage.json
             } >> "$GITHUB_STEP_SUMMARY"
             echo "Code coverage: ${pct}% (${covered}/${total} lines)"
+            awk -v pct="$pct" 'BEGIN { if (pct + 0 < 80.0) { printf "Coverage %.2f%% is below minimum threshold 80.0%%\n", pct; exit 1 } }'
           fi
 
       - name: Upload coverage report artifact

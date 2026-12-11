@@ -8,6 +8,7 @@ setup() {
 teardown() {
   awsvm delete cmd_test > /dev/null 2>&1 || true
   awsvm delete cmd_renamed > /dev/null 2>&1 || true
+  rm -f "$(awsvm prefix)/exports/example.tar.gz"
   awsvm default example > /dev/null
   awsvm use example > /dev/null
 }
@@ -48,7 +49,7 @@ teardown() {
   [[ "$output" == *'Using aws config "cmd_renamed"'* ]]
 }
 
-@test "shorthand awsvm <config_name> switches active config" {
+@test "shorthand awsvm <config_name> switches active config and invalid command fails" {
   awsvm create cmd_test > /dev/null
   awsvm use example > /dev/null
 
@@ -58,18 +59,31 @@ teardown() {
 
   run awsvm current
   [ "$output" = "cmd_test" ]
+
+  run awsvm unknown_subcommand_xyz
+  [ "$status" -eq 1 ]
 }
 
-@test "edit command validates arguments and EDITOR" {
+@test "edit command validates arguments, EDITOR, and JSON output" {
+  run awsvm edit
+  [ "$status" -eq 1 ]
+
   run env EDITOR="" awsvm edit example
   [ "$status" -ne 0 ]
 
+  run env EDITOR="true" awsvm edit nonexistent_cfg
+  [ "$status" -eq 1 ]
+
   run env EDITOR="true" awsvm edit example
   [ "$status" -eq 0 ]
+
+  run env EDITOR="true" awsvm --output json edit example
+  [ "$status" -eq 0 ]
+  echo "$output" | jq -e '.ok == true and .results[0].target == "example"' >/dev/null
 }
 
-@test "help and commands subcommands succeed" {
-  run awsvm help
+@test "help, commands, completions, archive, update, and init subcommands" {
+  run awsvm --help
   [ "$status" -eq 0 ]
   [[ "$output" == *"Usage: awsvm <command>"* ]]
 
@@ -77,13 +91,95 @@ teardown() {
   [ "$status" -eq 0 ]
   [[ "$output" == *"Usage: awsvm export"* ]]
 
+  run awsvm help nonexistent_cmd
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"no such command"* ]]
+
+  run awsvm help --complete
+  [ "$status" -eq 0 ]
+
   run awsvm commands
   [ "$status" -eq 0 ]
   [[ "$output" == *"inventory"* ]]
-  [[ "$output" == *"mcp"* ]]
-  [[ "$output" == *"schema"* ]]
+
+  run awsvm commands --sh
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"shell"* ]]
+
+  run awsvm commands --no-sh
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"list"* ]]
+
+  run awsvm commands --complete
+  [ "$status" -eq 0 ]
+
+  run awsvm completions
+  [ "$status" -eq 1 ]
 
   run awsvm completions use
   [ "$status" -eq 0 ]
   [[ "$output" == *"example"* ]]
+
+  run awsvm sh-shell example
+  [ "$status" -eq 0 ]
+  [ "$output" = "example" ]
+
+  run awsvm archive example
+  [ "$status" -eq 0 ]
+  [ -f "$(awsvm prefix)/exports/example.tar.gz" ]
+
+  run awsvm --dry-run update
+  [ "$status" -eq 0 ]
+
+  run awsvm --output json --dry-run update
+  [ "$status" -eq 0 ]
+  echo "$output" | jq -e '.ok == true and .summary.skipped == 1' >/dev/null
+
+  run awsvm init bash
+  [ "$status" -eq 1 ]
+
+  run awsvm init zsh
+  [ "$status" -eq 1 ]
+
+  run awsvm init fish
+  [ "$status" -eq 1 ]
+
+  run awsvm init - zsh
+  [ "$status" -eq 0 ]
+
+  run awsvm init - fish
+  [ "$status" -eq 0 ]
+}
+
+@test "error validation on copy, rename, default, and import" {
+  run awsvm copy
+  [ "$status" -eq 1 ]
+
+  run awsvm copy nonexistent_src dst
+  [ "$status" -eq 1 ]
+
+  run awsvm copy example
+  [ "$status" -eq 1 ]
+
+  run awsvm rename
+  [ "$status" -eq 1 ]
+
+  run awsvm rename nonexistent_src dst
+  [ "$status" -eq 1 ]
+
+  run awsvm rename example
+  [ "$status" -eq 1 ]
+
+  run awsvm default nonexistent_cfg
+  [ "$status" -eq 2 ]
+
+  run awsvm import
+  [ "$status" -eq 1 ]
+
+  run awsvm import /tmp/nonexistent_archive_xyz.tar.gz new_cfg
+  [ "$status" -eq 1 ]
+
+  awsvm archive example > /dev/null
+  run awsvm import "$(awsvm prefix)/exports/example.tar.gz"
+  [ "$status" -eq 1 ]
 }

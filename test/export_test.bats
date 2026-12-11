@@ -79,6 +79,11 @@ EOF
   cat > "$awsvm_root/configurations/example/config" <<EOF
 [default]
 region = us-west-2
+[profile fallback]
+aws_access_key_id = AKIAFALLBACK
+aws_secret_access_key = SECRETFALLBACK
+aws_session_token = TOKENFALLBACK
+region = eu-central-1
 EOF
 
   run awsvm export example
@@ -87,4 +92,14 @@ EOF
   [[ "$output" == *'export AWS_ACCESS_KEY_ID="AKIAIOSFODNN7EXAMPLE"'* ]]
   [[ "$output" == *'export AWS_SECRET_ACCESS_KEY="wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY"'* ]]
   [[ "$output" == *'export AWS_DEFAULT_REGION="us-west-2"'* ]]
+
+  run awsvm export example fallback --env
+  [ "$status" -eq 0 ]
+  [[ "$output" == *'export AWS_PROFILE="fallback"'* ]]
+  [[ "$output" == *'export AWS_ACCESS_KEY_ID="AKIAFALLBACK"'* ]]
+  [[ "$output" == *'export AWS_SESSION_TOKEN="TOKENFALLBACK"'* ]]
+  [[ "$output" == *'export AWS_DEFAULT_REGION="eu-central-1"'* ]]
+
+  run awsvm export --help
+  [ "$status" -eq 0 ]
 }
