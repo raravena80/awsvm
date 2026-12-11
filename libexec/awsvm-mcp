@@ -1,0 +1,212 @@
+#!/usr/bin/env bash
+# Usage: awsvm mcp [--read-only]
+# Summary: Start JSON-RPC 2.0 MCP server over stdio
+# Help: Runs a Model Context Protocol (MCP) server over stdio exposing awsvm tools for AI agents.
+
+set -e
+
+source "$_AWSVM_ROOT/share/awsvm/version.sh"
+source "$_AWSVM_ROOT/share/awsvm/config.sh"
+source "$_AWSVM_ROOT/share/awsvm/json.sh"
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --read-only)
+      export AWSVM_READ_ONLY="1"
+      shift
+      ;;
+    *)
+      shift
+      ;;
+  esac
+done
+
+TOOLS_JSON=$(cat <<'EOF'
+[
+  {
+    "name": "awsvm_inventory",
+    "description": "List all AWS configurations, profiles, regions, and active/default status as structured JSON.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {}
+    }
+  },
+  {
+    "name": "awsvm_current",
+    "description": "Get the currently active AWS configuration name.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {}
+    }
+  },
+  {
+    "name": "awsvm_use",
+    "description": "Switch the active AWS configuration symlink.",
+    "inputSchema": {
+      "type": "object",
+      "required": ["config"],
+      "properties": {
+        "config": { "type": "string", "description": "Configuration name to activate" },
+        "dry_run": { "type": "boolean", "description": "Validate without changing symlinks" }
+      }
+    }
+  },
+  {
+    "name": "awsvm_create",
+    "description": "Create a new AWS configuration directory and switch to it.",
+    "inputSchema": {
+      "type": "object",
+      "required": ["config"],
+      "properties": {
+        "config": { "type": "string", "description": "New configuration name" },
+        "dry_run": { "type": "boolean" }
+      }
+    }
+  },
+  {
+    "name": "awsvm_delete",
+    "description": "Delete an AWS configuration directory.",
+    "inputSchema": {
+      "type": "object",
+      "required": ["config"],
+      "properties": {
+        "config": { "type": "string", "description": "Configuration name to delete" },
+        "dry_run": { "type": "boolean" }
+      }
+    }
+  },
+  {
+    "name": "awsvm_copy",
+    "description": "Copy an existing AWS configuration to a new name.",
+    "inputSchema": {
+      "type": "object",
+      "required": ["source", "destination"],
+      "properties": {
+        "source": { "type": "string" },
+        "destination": { "type": "string" },
+        "dry_run": { "type": "boolean" }
+      }
+    }
+  },
+  {
+    "name": "awsvm_rename",
+    "description": "Rename an existing AWS configuration.",
+    "inputSchema": {
+      "type": "object",
+      "required": ["source", "destination"],
+      "properties": {
+        "source": { "type": "string" },
+        "destination": { "type": "string" },
+        "dry_run": { "type": "boolean" }
+      }
+    }
+  },
+  {
+    "name": "awsvm_default",
+    "description": "Set or switch to the default AWS configuration.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "config": { "type": "string", "description": "Configuration name to set as default" },
+        "dry_run": { "type": "boolean" }
+      }
+    }
+  },
+  {
+    "name": "awsvm_export",
+    "description": "Export AWS profile metadata or create a configuration archive.",
+    "inputSchema": {
+      "type": "object",
+      "required": ["config"],
+      "properties": {
+        "config": { "type": "string" },
+        "profile": { "type": "string", "default": "default" },
+        "mode": { "type": "string", "enum": ["env", "archive"] },
+        "include_keys": { "type": "boolean" },
+        "dry_run": { "type": "boolean" }
+      }
+    }
+  }
+]
+EOF
+)
+
+send_response() {
+  local id_raw="$1"
+  local result_json="$2"
+  printf '{"jsonrpc":"2.0","id":%s,"result":%s}\n' "$id_raw" "$result_json"
+}
+
+send_error() {
+  local id_raw="$1"
+  local code="$2"
+  local message="$3"
+  local msg_esc
+  msg_esc="$(__awsvm_json_escape "$message")"
+  printf '{"jsonrpc":"2.0","id":%s,"error":{"code":%s,"message":%s}}\n' "$id_raw" "$code" "$msg_esc"
+}
+
+while IFS= read -r line || [ -n "$line" ]; do
+  line="${line%$'\r'}"
+  [ -z "$line" ] && continue
+
+  if ! command -v jq >/dev/null 2>&1; then
+    send_error "null" -32603 "jq is required for awsvm mcp"
+    continue
+  fi
+
+  if ! printf '%s' "$line" | jq -e . >/dev/null 2>&1; then
+    send_error "null" -32700 "Parse error"
+    continue
+  fi
+
+  has_id="$(printf '%s' "$line" | jq 'has("id")')"
+  id_raw="$(printf '%s' "$line" | jq -c '.id // null')"
+  method="$(printf '%s' "$line" | jq -r '.method // ""')"
+
+  # Ignore JSON-RPC notifications (no id)
+  if [ "$has_id" != "true" ]; then
+    continue
+  fi
+
+  case "$method" in
+    initialize)
+      res=$(cat <<EOF
+{"protocolVersion":"2024-11-05","capabilities":{"tools":{}},"serverInfo":{"name":"awsvm","version":"${_AWSVM_VERSION}"}}
+EOF
+)
+      send_response "$id_raw" "$(printf '%s' "$res" | jq -c .)"
+      ;;
+    ping)
+      send_response "$id_raw" "{}"
+      ;;
+    tools/list)
+      res="{\"tools\":$(printf '%s' "$TOOLS_JSON" | jq -c .)}"
+      send_response "$id_raw" "$res"
+      ;;
+    tools/call)
+      tool_name="$(printf '%s' "$line" | jq -r '.params.name // ""')"
+      args_json="$(printf '%s' "$line" | jq -c '.params.arguments // {}')"
+      subcmd="${tool_name#awsvm_}"
+      case "$subcmd" in
+        inventory|current|use|create|delete|copy|rename|default|export|list|schema)
+          set +e
+          cmd_out="$("$_AWSVM_ROOT/bin/awsvm" --output jsonl --input-json "$args_json" "$subcmd" 2>&1)"
+          cmd_status=$?
+          set -e
+          is_err="false"
+          [ "$cmd_status" -ne 0 ] && is_err="true"
+          txt_esc="$(__awsvm_json_escape "$cmd_out")"
+          tool_res="{\"content\":[{\"type\":\"text\",\"text\":${txt_esc}}],\"isError\":${is_err}}"
+          send_response "$id_raw" "$tool_res"
+          ;;
+        *)
+          send_error "$id_raw" -32601 "Unknown tool: $tool_name"
+          ;;
+      esac
+      ;;
+    *)
+      send_error "$id_raw" -32601 "Method not found: $method"
+      ;;
+  esac
+done

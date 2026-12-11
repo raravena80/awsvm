@@ -5,16 +5,40 @@
 
 set -e
 
-if [ -z "$1" ]; then
-  echo "No name provided"
-  exit 1
+source "$_AWSVM_ROOT/share/awsvm/config.sh"
+source "$_AWSVM_ROOT/share/awsvm/json.sh"
+
+# Provide awsvm completions
+if [ "${1:-}" = "--complete" ]; then
+  exec awsvm-use --complete
 fi
 
-if [ -z "$EDITOR" ]; then
-  echo "You must set \$EDITOR"
-  exit 1
+target_arg="${1:-}"
+if [ -z "$target_arg" ] && [ -n "${AWSVM_INPUT_JSON:-}" ]; then
+  target_arg="$(__awsvm_input_get "config" "")"
 fi
 
-__awsvm_config $1
+if [ -z "$target_arg" ]; then
+  __awsvm_emit_error "No name provided" "validation_error" 1 "edit"
+fi
 
-$EDITOR $_AWSVM_ROOT/$config_path
+if [ -z "${EDITOR:-}" ]; then
+  __awsvm_emit_error "You must set \$EDITOR" "validation_error" 1 "edit"
+fi
+
+__awsvm_config "$target_arg"
+
+if [ ! -d "$_AWSVM_ROOT/$config_path" ]; then
+  __awsvm_emit_error "No configuration named $target_arg found." "not_found" 1 "$target_arg"
+fi
+
+__awsvm_check_mutating "edit"
+
+if ! __awsvm_is_dry_run; then
+  "$EDITOR" "$_AWSVM_ROOT/$config_path"
+fi
+
+if __awsvm_is_json; then
+  cfg_esc="$(__awsvm_json_escape "$config")"
+  __awsvm_emit_success "$config" "Edited $config" "{\"config\":${cfg_esc}}"
+fi

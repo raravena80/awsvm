@@ -1,8 +1,16 @@
 #!/usr/bin/env bash
 # Usage: awsvm version
-# Summary: Show the current versin of awsvm
+# Summary: Show the current version of awsvm
 # Help: This command will show the currently installed version of awsvm
 
 set -e
 
-echo $_AWSVM_VERSION
+source "$_AWSVM_ROOT/share/awsvm/version.sh"
+source "$_AWSVM_ROOT/share/awsvm/json.sh"
+
+if __awsvm_is_json; then
+  v_esc="$(__awsvm_json_escape "$_AWSVM_VERSION")"
+  __awsvm_emit_success "version" "$_AWSVM_VERSION" "{\"version\":${v_esc}}"
+else
+  echo "$_AWSVM_VERSION"
+fi

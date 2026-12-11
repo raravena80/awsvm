@@ -1,9 +1,18 @@
 #!/usr/bin/env bash
 # Usage: awsvm current
 # Summary: Shows the current config
+# Help: Displays the currently active AWS configuration name.
 
 set -e
 
-__awsvm_config $1
+source "$_AWSVM_ROOT/share/awsvm/config.sh"
+source "$_AWSVM_ROOT/share/awsvm/json.sh"
 
-echo $config
+__awsvm_config "${1:-}"
+
+if __awsvm_is_json; then
+  cfg_esc="$(__awsvm_json_escape "$config")"
+  __awsvm_emit_success "${config:-none}" "$config" "{\"current\":${cfg_esc}}"
+else
+  echo "$config"
+fi

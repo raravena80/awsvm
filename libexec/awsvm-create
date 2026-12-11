@@ -1,19 +1,42 @@
 #!/usr/bin/env bash
 # Usage: awsvm create CONFIG
 # Summary: Create a config in awsvm
-# Help: This command will create a aws configuration in awsvm, and switch to using it.
+# Help: This command will create an aws configuration in awsvm, and switch to using it.
 
 set -e
 
-if [ -z "$1" ]; then
-  printf "${AWSVM_COLOR_RED}No name provided${AWSVM_COLOR_RESET}\\n" >&2
-  exit 1
+source "$_AWSVM_ROOT/share/awsvm/config.sh"
+source "$_AWSVM_ROOT/share/awsvm/colors.sh"
+source "$_AWSVM_ROOT/share/awsvm/json.sh"
+
+target_arg="${1:-}"
+if [ -z "$target_arg" ] && [ -n "${AWSVM_INPUT_JSON:-}" ]; then
+  target_arg="$(__awsvm_input_get "config" "")"
 fi
 
-__awsvm_config $1
+if [ -z "$target_arg" ]; then
+  __awsvm_emit_error "No name provided" "validation_error" 1 "create"
+fi
 
-mkdir -p $_AWSVM_ROOT/$config_path
+if [[ "$target_arg" == "default" ]] || [[ "$target_arg" == *"/"* ]]; then
+  __awsvm_emit_error "Invalid configuration name: $target_arg" "validation_error" 1 "$target_arg"
+fi
 
-printf "${AWSVM_COLOR_GREEN}Creating configuration: %s${AWSVM_COLOR_RESET}\\n" "$config"
-awsvm use $config
-printf "${AWSVM_COLOR_YELLOW}Copy your file credentials to ~/.aws and run 'aws help'${AWSVM_COLOR_RESET}\\n"
+__awsvm_config "$target_arg"
+__awsvm_check_mutating "create"
+
+if ! __awsvm_is_dry_run; then
+  mkdir -p "$_AWSVM_ROOT/$config_path"
+  rm -f "$current_path"
+  ln -s "$config_path" "$current_path"
+fi
+
+if __awsvm_is_json; then
+  cfg_esc="$(__awsvm_json_escape "$config")"
+  path_esc="$(__awsvm_json_escape "$_AWSVM_ROOT/$config_path")"
+  __awsvm_emit_success "$config" "Created configuration: $config" "{\"config\":${cfg_esc},\"path\":${path_esc}}"
+else
+  printf "${AWSVM_COLOR_GREEN}Creating configuration: %s${AWSVM_COLOR_RESET}\n" "$config"
+  printf "${AWSVM_COLOR_GREEN}Using aws config \"%s\"${AWSVM_COLOR_RESET}\n" "$config"
+  printf "${AWSVM_COLOR_YELLOW}Copy your file credentials to ~/.aws and run 'aws help'${AWSVM_COLOR_RESET}\n"
+fi

@@ -10,15 +10,16 @@ if test -n "$TRAVIS_BUILD_DIR"
     end
   end
   set -x PATH $path
-else
-  set CODE_PATH $HOME/.awsvm
+else if test -z "$CODE_PATH"
+  set CODE_PATH (cd (dirname (status -f))/..; and pwd -P)
 end
+
+rm -rf "$CODE_PATH/configurations" "$CODE_PATH/current"
 
 function awsvm_init
-  eval $CODE_PATH/bin/awsvm init -
+  eval $CODE_PATH/bin/awsvm init - fish
 end
 
-echo $PATH
 eval (awsvm_init)
 
 bats $CODE_PATH/test

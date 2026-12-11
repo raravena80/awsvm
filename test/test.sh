@@ -1,31 +1,29 @@
 #!/usr/bin/env bash
+set -e
 
-shell=${1:-"$TEST_SHELL"}
-shell=${shell:-"bash"}
+shell=${1:-"${TEST_SHELL:-bash}"}
 
-if [ ! -x "$(which git 2> /dev/null)" ]; then
-  echo "[setup] Installing git"
-  sudo apt-get install -y git-core
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd -P)"
+CODE_PATH="${TRAVIS_BUILD_DIR:-$(cd "$SCRIPT_DIR/.." && pwd -P)}"
+export CODE_PATH
+
+if ! command -v bats >/dev/null 2>&1 && [ -n "${CI:-}" ]; then
+  echo "[setup] Installing bats" >&2
+  if command -v apt-get >/dev/null 2>&1; then
+    sudo apt-get update && sudo apt-get install -y bats
+  elif command -v brew >/dev/null 2>&1; then
+    brew install bats-core
+  fi
 fi
 
-if [ ! -x "$(which bats 2> /dev/null)" ]; then
-  echo "[setup] Installing bats"
-  git clone https://github.com/sstephenson/bats.git
-  pushd bats
-  sudo ./install.sh /usr/local
-  popd
+if [ "$shell" = "fish" ] && ! command -v fish >/dev/null 2>&1; then
+  echo "[setup] Installing fish" >&2
+  if command -v apt-get >/dev/null 2>&1; then
+    sudo apt-get update && sudo apt-get install -y fish
+  elif command -v brew >/dev/null 2>&1; then
+    brew install fish
+  fi
 fi
 
-if [ "$shell" == "fish" ] && [ ! -x "$(which fish 2> /dev/null)" ]; then
-  echo "[setup] Installing fish"
-  sudo apt-get install -y fish
-fi
-
-if [ $TRAVIS_BUILD_DIR ]; then
-  CODE_PATH=$TRAVIS_BUILD_DIR
-else
-  CODE_PATH="$HOME/.awsvm"
-fi
-
-echo "[setup] Running tests"
-exec $CODE_PATH/test/test.$shell.sh
+echo "[setup] Running tests with $shell"
+exec "$CODE_PATH/test/test.$shell.sh"

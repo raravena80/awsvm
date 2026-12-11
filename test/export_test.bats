@@ -1,9 +1,17 @@
 #!/usr/bin/env bats
 
 setup() {
-  touch $(awsvm prefix)/configurations/example/knife.rb
-  touch $(awsvm prefix)/configurations/example/myuser.pem
-  touch $(awsvm prefix)/configurations/example/myvalidator.pem
+  awsvm_root=$(awsvm prefix)
+  rm -f "$awsvm_root/configurations/example/credentials" "$awsvm_root/configurations/example/config"
+  touch "$awsvm_root/configurations/example/knife.rb"
+  touch "$awsvm_root/configurations/example/myuser.pem"
+  touch "$awsvm_root/configurations/example/myvalidator.pem"
+}
+
+teardown() {
+  awsvm_root=$(awsvm prefix)
+  rm -f "$awsvm_root/configurations/example/credentials" "$awsvm_root/configurations/example/config"
+  rm -f "$awsvm_root/exports/example.tar.gz"
 }
 
 @test "should have the exports directory" {
@@ -28,17 +36,17 @@ setup() {
   [ "$status" -eq 0 ]
 
   tempfile=$(mktemp -t awsvm-export-ignore-keys.XXXXXXXXXX)
-  rm $tempfile
-  mkdir -p $tempfile
-  pushd $tempfile > /dev/null
-  tar xzf $awsvm_root/exports/example.tar.gz
+  rm "$tempfile"
+  mkdir -p "$tempfile"
+  pushd "$tempfile" > /dev/null
+  tar xzf "$awsvm_root/exports/example.tar.gz"
 
   [ -f "knife.rb" ]
   [ ! -f "myuser.pem" ]
   [ ! -f "myvalidator.pem" ]
 
   popd > /dev/null
-  rm -rf $tempfile
+  rm -rf "$tempfile"
 }
 
 @test "should be able to include key files" {
@@ -48,15 +56,35 @@ setup() {
   [ "$status" -eq 0 ]
 
   tempfile=$(mktemp -t awsvm-export-ignore-keys.XXXXXXXXXX)
-  rm $tempfile
-  mkdir -p $tempfile
-  pushd $tempfile > /dev/null
-  tar xzf $awsvm_root/exports/example.tar.gz
+  rm "$tempfile"
+  mkdir -p "$tempfile"
+  pushd "$tempfile" > /dev/null
+  tar xzf "$awsvm_root/exports/example.tar.gz"
 
   [ -f "knife.rb" ]
   [ -f "myuser.pem" ]
   [ -f "myvalidator.pem" ]
 
   popd > /dev/null
-  rm -rf $tempfile
+  rm -rf "$tempfile"
+}
+
+@test "should export environment variables when AWS credentials/config files exist" {
+  awsvm_root=$(awsvm prefix)
+  cat > "$awsvm_root/configurations/example/credentials" <<EOF
+[default]
+aws_access_key_id = AKIAIOSFODNN7EXAMPLE
+aws_secret_access_key = wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY
+EOF
+  cat > "$awsvm_root/configurations/example/config" <<EOF
+[default]
+region = us-west-2
+EOF
+
+  run awsvm export example
+  [ "$status" -eq 0 ]
+  [[ "$output" == *'export AWS_PROFILE="default"'* ]]
+  [[ "$output" == *'export AWS_ACCESS_KEY_ID="AKIAIOSFODNN7EXAMPLE"'* ]]
+  [[ "$output" == *'export AWS_SECRET_ACCESS_KEY="wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY"'* ]]
+  [[ "$output" == *'export AWS_DEFAULT_REGION="us-west-2"'* ]]
 }

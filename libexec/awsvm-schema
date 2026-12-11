@@ -1,0 +1,129 @@
+#!/usr/bin/env bash
+# Usage: awsvm schema
+# Summary: Output JSON Schema for awsvm CLI flags, input payload, output envelope, and MCP tools
+# Help: Prints the machine-readable JSON Schema describing awsvm commands, flags, RunReport output envelope, and MCP tools.
+
+set -e
+
+source "$_AWSVM_ROOT/share/awsvm/version.sh"
+
+SCHEMA_JSON=$(cat <<EOF
+{
+  "\$schema": "https://json-schema.org/draft/2020-12/schema",
+  "name": "awsvm",
+  "version": "${_AWSVM_VERSION}",
+  "description": "AWS environment and configuration manager with agent-first CLI and MCP support",
+  "global_flags": {
+    "--output": {
+      "short": "-o",
+      "type": "string",
+      "enum": ["text", "json", "jsonl"],
+      "default": "text",
+      "description": "Output format (human text or structured RunReport JSON/JSONL)"
+    },
+    "--input-json": {
+      "type": "string",
+      "description": "JSON object payload overriding CLI arguments"
+    },
+    "--dry-run": {
+      "type": "boolean",
+      "default": false,
+      "description": "Validate parameters and resolve targets without mutating configurations or symlinks"
+    },
+    "--read-only": {
+      "type": "boolean",
+      "default": false,
+      "description": "Block any mutating operation (create, delete, copy, rename, use, default, import) with policy_blocked"
+    },
+    "--timeout": {
+      "type": "integer",
+      "description": "Execution timeout in seconds"
+    },
+    "--max-output-bytes": {
+      "type": "integer",
+      "description": "Maximum output size in bytes before truncating payload"
+    }
+  },
+  "input_schema": {
+    "type": "object",
+    "properties": {
+      "command": { "type": "string", "enum": ["list", "inventory", "current", "use", "create", "delete", "copy", "rename", "default", "export", "archive", "import", "prefix", "version", "schema"] },
+      "config": { "type": "string", "description": "Configuration name" },
+      "source": { "type": "string", "description": "Source configuration name (for copy/rename)" },
+      "destination": { "type": "string", "description": "Destination configuration name (for copy/rename)" },
+      "profile": { "type": "string", "default": "default", "description": "AWS profile name (for export)" },
+      "mode": { "type": "string", "enum": ["env", "archive"], "description": "Export mode: shell env vars or tar.gz archive" },
+      "include_keys": { "type": "boolean", "default": false, "description": "Include .pem key files when archiving" },
+      "file": { "type": "string", "description": "Path to tar.gz archive file (for import)" },
+      "dry_run": { "type": "boolean", "default": false },
+      "read_only": { "type": "boolean", "default": false },
+      "output": { "type": "string", "enum": ["text", "json", "jsonl"] }
+    }
+  },
+  "output_schema": {
+    "type": "object",
+    "required": ["ok", "summary", "results"],
+    "properties": {
+      "ok": { "type": "boolean" },
+      "truncated": { "type": "boolean" },
+      "summary": {
+        "type": "object",
+        "required": ["total", "succeeded", "failed", "skipped", "duration_ms", "dry_run", "read_only"],
+        "properties": {
+          "total": { "type": "integer" },
+          "succeeded": { "type": "integer" },
+          "failed": { "type": "integer" },
+          "skipped": { "type": "integer" },
+          "duration_ms": { "type": "integer" },
+          "dry_run": { "type": "boolean" },
+          "read_only": { "type": "boolean" }
+        }
+      },
+      "results": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "required": ["target", "status", "duration_ms"],
+          "properties": {
+            "target": { "type": "string" },
+            "status": { "type": "string", "enum": ["succeeded", "failed", "skipped"] },
+            "stdout": { "type": "string" },
+            "details": { "type": "object" },
+            "duration_ms": { "type": "integer" },
+            "error": { "type": "string" },
+            "error_category": {
+              "type": "string",
+              "enum": ["validation_error", "policy_blocked", "not_found", "already_exists", "io_error", "internal_error"]
+            }
+          }
+        }
+      }
+    }
+  },
+  "commands": [
+    { "name": "list", "mutating": false, "summary": "List all available AWS configurations" },
+    { "name": "inventory", "mutating": false, "summary": "Inspect all configurations, profiles, regions, and active/default status as JSON" },
+    { "name": "current", "mutating": false, "summary": "Show the currently active configuration" },
+    { "name": "use", "mutating": true, "summary": "Switch the active configuration" },
+    { "name": "create", "mutating": true, "summary": "Create a new configuration and switch to it" },
+    { "name": "delete", "mutating": true, "summary": "Delete a configuration" },
+    { "name": "copy", "mutating": true, "summary": "Clone an existing configuration to a new name" },
+    { "name": "rename", "mutating": true, "summary": "Rename an existing configuration" },
+    { "name": "default", "mutating": true, "summary": "Get or set the default configuration" },
+    { "name": "export", "mutating": false, "summary": "Export credentials as shell environment variables or tar.gz archive" },
+    { "name": "archive", "mutating": true, "summary": "Archive a configuration to exports/<config>.tar.gz" },
+    { "name": "import", "mutating": true, "summary": "Import a configuration from a tar.gz archive" },
+    { "name": "schema", "mutating": false, "summary": "Print JSON Schema of CLI flags, input/output contracts, and MCP tools" },
+    { "name": "mcp", "mutating": false, "summary": "Run JSON-RPC 2.0 Model Context Protocol (MCP) server over stdio" }
+  ]
+}
+EOF
+)
+
+if [ "${AWSVM_OUTPUT:-}" = "jsonl" ] && command -v jq >/dev/null 2>&1; then
+  printf '%s\n' "$SCHEMA_JSON" | jq -c .
+elif command -v jq >/dev/null 2>&1; then
+  printf '%s\n' "$SCHEMA_JSON" | jq .
+else
+  printf '%s\n' "$SCHEMA_JSON"
+fi

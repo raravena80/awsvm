@@ -3,4 +3,6 @@ configurations
 current
 *.un~
 .vagrant
-exports/
+exports/*
+!exports/.gitkeep
+.DS_Store

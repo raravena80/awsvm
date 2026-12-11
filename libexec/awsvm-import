@@ -5,22 +5,45 @@
 
 set -e
 
-file=$(readlink -f $1)
+source "$_AWSVM_ROOT/share/awsvm/config.sh"
+source "$_AWSVM_ROOT/share/awsvm/colors.sh"
+source "$_AWSVM_ROOT/share/awsvm/json.sh"
+
+raw_file="${1:-}"
+target_name="${2:-}"
+if [ -n "${AWSVM_INPUT_JSON:-}" ]; then
+  [ -z "$raw_file" ] && raw_file="$(__awsvm_input_get "file" "")"
+  [ -z "$target_name" ] && target_name="$(__awsvm_input_get "config" "")"
+fi
+
+if [ -z "$raw_file" ]; then
+  __awsvm_emit_error "No archive file specified" "validation_error" 1 "import"
+fi
+
+file="$(__awsvm_realpath "$raw_file" || true)"
 if [ -z "$file" ] || [ ! -f "$file" ]; then
-  echo "$file does not exist"
-  exit 1
+  __awsvm_emit_error "${raw_file} does not exist" "not_found" 1 "$raw_file"
 fi
 
-if [ -z "$2" ]; then
-  echo "No new config name specified"
-  exit 1
+if [ -z "$target_name" ]; then
+  __awsvm_emit_error "No new config name specified" "validation_error" 1 "$raw_file"
 fi
 
-__awsvm_config $2
+__awsvm_config "$target_name"
+__awsvm_check_mutating "import"
 
-echo "Importing '$1' as '$2'"
+if ! __awsvm_is_dry_run; then
+  mkdir -p "$_AWSVM_ROOT/$config_path"
+  pushd "$_AWSVM_ROOT/$config_path" > /dev/null
+  tar xzf "$file"
+  popd > /dev/null
+fi
 
-mkdir -p $_AWSVM_ROOT/$config_path
-pushd $_AWSVM_ROOT/$config_path > /dev/null
-tar xzf $file
-popd > /dev/null
+msg="Importing '$raw_file' as '$target_name'"
+if __awsvm_is_json; then
+  f_esc="$(__awsvm_json_escape "$file")"
+  c_esc="$(__awsvm_json_escape "$target_name")"
+  __awsvm_emit_success "$target_name" "$msg" "{\"file\":${f_esc},\"config\":${c_esc}}"
+else
+  echo "$msg"
+fi

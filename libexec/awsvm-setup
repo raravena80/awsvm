@@ -5,14 +5,30 @@
 
 set -e
 
-__awsvm_config
-[[ ! -e "$HOME/.aws" && ! -L "$HOME/.aws" ]] && ln -s $current_path $HOME/.aws
+source "$_AWSVM_ROOT/share/awsvm/config.sh"
+source "$_AWSVM_ROOT/share/awsvm/json.sh"
 
-if [[ ! -e "$current_path" ]]; then
-  echo "[awsvm] Creating an example aws config and setting it to default"
-  awsvm create example > /dev/null
-  awsvm default example > /dev/null
+__awsvm_config
+
+__awsvm_check_mutating "setup"
+
+if ! __awsvm_is_dry_run; then
+  [[ ! -e "$HOME/.aws" && ! -L "$HOME/.aws" ]] && ln -s "$current_path" "$HOME/.aws"
+
+  if [[ ! -e "$current_path" ]]; then
+    if ! __awsvm_is_json; then
+      echo "[awsvm] Creating an example aws config and setting it to default" >&2
+    fi
+    AWSVM_OUTPUT="text" awsvm-create example > /dev/null
+    AWSVM_OUTPUT="text" awsvm-default example > /dev/null
+  fi
+
+  __awsvm_config
+  [[ -z "$config" ]] && AWSVM_OUTPUT="text" awsvm-use default > /dev/null || true
+  __awsvm_config
 fi
 
-config=$(readlink $current_path | sed "s/$configurations\///")
-[[ -z "$config" ]] && awsvm use default > /dev/null
+if __awsvm_is_json; then
+  cfg_esc="$(__awsvm_json_escape "$config")"
+  __awsvm_emit_success "${config:-example}" "Setup complete" "{\"current\":${cfg_esc}}"
+fi

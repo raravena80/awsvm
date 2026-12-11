@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# Usage: awsvm archive <config_name> [--include-keys]
+# Summary: Create a tar.gz archive of a configuration in exports/
+# Help: Archives the specified configuration into $_AWSVM_ROOT/exports/<config_name>.tar.gz.
+
+set -e
+
+exec awsvm-export --archive "$@"

@@ -5,22 +5,49 @@
 
 set -e
 
-__awsvm_config $1
+source "$_AWSVM_ROOT/share/awsvm/config.sh"
+source "$_AWSVM_ROOT/share/awsvm/colors.sh"
+source "$_AWSVM_ROOT/share/awsvm/json.sh"
 
 # Provide awsvm completions
-if [ "$1" = "--complete" ]; then
-  exec ls $_AWSVM_ROOT/$configurations
+if [ "${1:-}" = "--complete" ]; then
+  if [ -d "$_AWSVM_ROOT/configurations" ]; then
+    for d in "$_AWSVM_ROOT/configurations"/*; do
+      [ -e "$d" ] || continue
+      basename "$d"
+    done
+  fi
+  exit 0
 fi
 
-if [[ "$1" == "default" ]] && [ ! -d "$_AWSVM_ROOT/$config_path" ]; then
-  printf "${AWSVM_COLOR_RED}No default config set${AWSVM_COLOR_RESET}\\n" >&2
-  exit 1
+target_arg="${1:-}"
+if [ -z "$target_arg" ] && [ -n "${AWSVM_INPUT_JSON:-}" ]; then
+  target_arg="$(__awsvm_input_get "config" "")"
+fi
+
+if [ -z "$target_arg" ]; then
+  __awsvm_emit_error "No configuration name provided" "validation_error" 1 "use"
+fi
+
+__awsvm_config "$target_arg"
+
+if [[ "$target_arg" == "default" ]] && { [ -z "$config" ] || [ ! -d "$_AWSVM_ROOT/$config_path" ]; }; then
+  __awsvm_emit_error "No default config set" "not_found" 1 "default"
 elif [ ! -d "$_AWSVM_ROOT/$config_path" ]; then
-  printf "${AWSVM_COLOR_RED}No configuration with that name was found${AWSVM_COLOR_RESET}\\n" >&2
-  exit 2
+  __awsvm_emit_error "No configuration with that name was found" "not_found" 2 "$target_arg"
 fi
 
-rm -f $current_path
-ln -s $config_path $current_path
+__awsvm_check_mutating "use"
 
-printf "${AWSVM_COLOR_GREEN}Using aws config \"%s\"${AWSVM_COLOR_RESET}\\n" "$config"
+if ! __awsvm_is_dry_run; then
+  rm -f "$current_path"
+  ln -s "$config_path" "$current_path"
+fi
+
+msg="Using aws config \"$config\""
+if __awsvm_is_json; then
+  cfg_esc="$(__awsvm_json_escape "$config")"
+  __awsvm_emit_success "$config" "$msg" "{\"config\":${cfg_esc}}"
+else
+  printf "${AWSVM_COLOR_GREEN}Using aws config \"%s\"${AWSVM_COLOR_RESET}\n" "$config"
+fi

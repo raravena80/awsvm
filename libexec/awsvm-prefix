@@ -1,5 +1,15 @@
 #!/usr/bin/env bash
+# Usage: awsvm prefix
+# Summary: Display the root install directory of awsvm
+# Help: Prints the path to the awsvm installation root (_AWSVM_ROOT).
 
 set -e
 
-echo $_AWSVM_ROOT
+source "$_AWSVM_ROOT/share/awsvm/json.sh"
+
+if __awsvm_is_json; then
+  p_esc="$(__awsvm_json_escape "$_AWSVM_ROOT")"
+  __awsvm_emit_success "prefix" "$_AWSVM_ROOT" "{\"prefix\":${p_esc}}"
+else
+  echo "$_AWSVM_ROOT"
+fi

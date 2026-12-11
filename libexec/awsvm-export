@@ -1,74 +1,157 @@
 #!/usr/bin/env bash
+# Usage: awsvm export <config_name> [profile] [--archive|--env] [--include-keys]
+# Summary: Export AWS configuration as environment variables or a tar.gz archive
+# Help: Export AWS credentials as shell environment variables (default) or archive to exports/<config>.tar.gz (when --archive / --include-keys is passed or no AWS INI files exist).
+
 set -e
 
-# Include shared files
-source "$(dirname $0)/../share/awsvm/config.sh"
+source "$_AWSVM_ROOT/share/awsvm/config.sh"
+source "$_AWSVM_ROOT/share/awsvm/colors.sh"
+source "$_AWSVM_ROOT/share/awsvm/json.sh"
+
+# Provide awsvm completions
+if [ "${1:-}" = "--complete" ]; then
+  exec awsvm-use --complete
+fi
 
 usage() {
-  echo "Usage: awsvm export <config_name> [profile]"
+  echo "Usage: awsvm export <config_name> [profile] [--archive|--env] [--include-keys]"
   echo "If profile is not provided, it will default to 'default'"
 }
 
-if [ -z "$1" ]; then
-  usage
-  exit 1
+CONFIG_NAME=""
+PROFILE=""
+MODE=""
+INCLUDE_KEYS="0"
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --archive|-a)
+      MODE="archive"
+      shift
+      ;;
+    --env|-e)
+      MODE="env"
+      shift
+      ;;
+    --include-keys)
+      INCLUDE_KEYS="1"
+      MODE="archive"
+      shift
+      ;;
+    -h|--help)
+      usage
+      exit 0
+      ;;
+    *)
+      if [ -z "$CONFIG_NAME" ]; then
+        CONFIG_NAME="$1"
+      elif [ -z "$PROFILE" ]; then
+        PROFILE="$1"
+      fi
+      shift
+      ;;
+  esac
+done
+
+if [ -n "${AWSVM_INPUT_JSON:-}" ]; then
+  [ -z "$CONFIG_NAME" ] && CONFIG_NAME="$(__awsvm_input_get "config" "")"
+  [ -z "$PROFILE" ] && PROFILE="$(__awsvm_input_get "profile" "")"
+  [ -z "$MODE" ] && MODE="$(__awsvm_input_get "mode" "")"
+  inc_json="$(__awsvm_input_get "include_keys" "")"
+  if [ "$inc_json" = "true" ]; then
+    INCLUDE_KEYS="1"
+    [ -z "$MODE" ] && MODE="archive"
+  fi
 fi
 
-CONFIG_NAME="$1"
-PROFILE="${2:-default}"
+if [ -z "$CONFIG_NAME" ]; then
+  if __awsvm_is_json; then
+    __awsvm_emit_error "Usage: awsvm export <config_name> [profile]" "validation_error" 1 "export"
+  else
+    usage >&2
+    exit 1
+  fi
+fi
+
 CONFIG_DIR="$_AWSVM_ROOT/configurations/$CONFIG_NAME"
 
 if [ ! -d "$CONFIG_DIR" ]; then
-  echo "Configuration '$CONFIG_NAME' not found." >&2
-  exit 1
+  __awsvm_emit_error "Configuration '$CONFIG_NAME' not found." "not_found" 1 "$CONFIG_NAME"
 fi
 
 CREDENTIALS_FILE="$CONFIG_DIR/credentials"
 CONFIG_FILE="$CONFIG_DIR/config"
 
-# Function to parse INI file and get value
-get_ini_value() {
-    local file="$1"
-    local profile="$2"
-    local key="$3"
-    local is_config_file=$(basename "$file")
+# Auto-detect mode if not explicitly provided:
+# - If PROFILE was explicitly provided -> env mode
+# - Else if credentials or config INI file exists -> env mode
+# - Else -> archive mode (compatible with legacy BATS export/import tests)
+if [ -z "$MODE" ]; then
+  if [ -n "$PROFILE" ] || [ -f "$CREDENTIALS_FILE" ] || [ -f "$CONFIG_FILE" ]; then
+    MODE="env"
+  else
+    MODE="archive"
+  fi
+fi
 
-    local section
-    if [ "$is_config_file" = "config" ] && [ "$profile" != "default" ]; then
-        section="[profile $profile]"
+PROFILE="${PROFILE:-default}"
+
+if [ "$MODE" = "archive" ]; then
+  __awsvm_check_mutating "export --archive"
+  mkdir -p "$_AWSVM_ROOT/exports"
+  ARCHIVE_PATH="$_AWSVM_ROOT/exports/${CONFIG_NAME}.tar.gz"
+  if ! __awsvm_is_dry_run; then
+    pushd "$CONFIG_DIR" >/dev/null
+    if [ "$INCLUDE_KEYS" = "1" ]; then
+      tar czf "$ARCHIVE_PATH" .
     else
-        section="[$profile]"
+      tar czf "$ARCHIVE_PATH" --exclude='*.pem' .
     fi
+    popd >/dev/null
+  fi
+  if __awsvm_is_json; then
+    cfg_esc="$(__awsvm_json_escape "$CONFIG_NAME")"
+    arc_esc="$(__awsvm_json_escape "$ARCHIVE_PATH")"
+    inc_bool="false"
+    [ "$INCLUDE_KEYS" = "1" ] && inc_bool="true"
+    __awsvm_emit_success "$CONFIG_NAME" "Exporting: $CONFIG_NAME" "{\"mode\":\"archive\",\"config\":${cfg_esc},\"archive_path\":${arc_esc},\"include_keys\":${inc_bool}}"
+  else
+    echo "Exporting: $CONFIG_NAME"
+  fi
+  exit 0
+fi
 
-    awk -F ' = ' -v section="$section" -v key="$key" '
-        $0 == section { in_section=1; next }
-        /\[.*\]/ { in_section=0 }
-        in_section && $1 == key { print $2; exit }
-    ' "$file"
-}
-
-AWS_ACCESS_KEY_ID=$(get_ini_value "$CREDENTIALS_FILE" "$PROFILE" "aws_access_key_id")
-AWS_SECRET_ACCESS_KEY=$(get_ini_value "$CREDENTIALS_FILE" "$PROFILE" "aws_secret_access_key")
-AWS_SESSION_TOKEN=$(get_ini_value "$CREDENTIALS_FILE" "$PROFILE" "aws_session_token")
-AWS_DEFAULT_REGION=$(get_ini_value "$CONFIG_FILE" "$PROFILE" "region")
+AWS_ACCESS_KEY_ID="$(__awsvm_get_ini_value "$CREDENTIALS_FILE" "$PROFILE" "aws_access_key_id")"
+AWS_SECRET_ACCESS_KEY="$(__awsvm_get_ini_value "$CREDENTIALS_FILE" "$PROFILE" "aws_secret_access_key")"
+AWS_SESSION_TOKEN="$(__awsvm_get_ini_value "$CREDENTIALS_FILE" "$PROFILE" "aws_session_token")"
+AWS_DEFAULT_REGION="$(__awsvm_get_ini_value "$CONFIG_FILE" "$PROFILE" "region")"
 
 if [ -z "$AWS_ACCESS_KEY_ID" ]; then
-    # Check config file for credentials if not in credentials file
-    AWS_ACCESS_KEY_ID=$(get_ini_value "$CONFIG_FILE" "$PROFILE" "aws_access_key_id")
-    AWS_SECRET_ACCESS_KEY=$(get_ini_value "$CONFIG_FILE" "$PROFILE" "aws_secret_access_key")
-    AWS_SESSION_TOKEN=$(get_ini_value "$CONFIG_FILE" "$PROFILE" "aws_session_token")
+  AWS_ACCESS_KEY_ID="$(__awsvm_get_ini_value "$CONFIG_FILE" "$PROFILE" "aws_access_key_id")"
+  AWS_SECRET_ACCESS_KEY="$(__awsvm_get_ini_value "$CONFIG_FILE" "$PROFILE" "aws_secret_access_key")"
+  AWS_SESSION_TOKEN="$(__awsvm_get_ini_value "$CONFIG_FILE" "$PROFILE" "aws_session_token")"
 fi
 
-echo "export AWS_PROFILE=\"$PROFILE\""
-if [ -n "$AWS_ACCESS_KEY_ID" ]; then
-    echo "export AWS_ACCESS_KEY_ID=\"$AWS_ACCESS_KEY_ID\""
-fi
-if [ -n "$AWS_SECRET_ACCESS_KEY" ]; then
-    echo "export AWS_SECRET_ACCESS_KEY=\"$AWS_SECRET_ACCESS_KEY\""
-fi
-if [ -n "$AWS_SESSION_TOKEN" ]; then
-    echo "export AWS_SESSION_TOKEN=\"$AWS_SESSION_TOKEN\""
-fi
-if [ -n "$AWS_DEFAULT_REGION" ]; then
-    echo "export AWS_DEFAULT_REGION=\"$AWS_DEFAULT_REGION\""
+out_lines=("export AWS_PROFILE=\"$PROFILE\"")
+[ -n "$AWS_ACCESS_KEY_ID" ] && out_lines+=("export AWS_ACCESS_KEY_ID=\"$AWS_ACCESS_KEY_ID\"")
+[ -n "$AWS_SECRET_ACCESS_KEY" ] && out_lines+=("export AWS_SECRET_ACCESS_KEY=\"$AWS_SECRET_ACCESS_KEY\"")
+[ -n "$AWS_SESSION_TOKEN" ] && out_lines+=("export AWS_SESSION_TOKEN=\"$AWS_SESSION_TOKEN\"")
+[ -n "$AWS_DEFAULT_REGION" ] && out_lines+=("export AWS_DEFAULT_REGION=\"$AWS_DEFAULT_REGION\"")
+
+stdout_str="$(printf '%s\n' "${out_lines[@]}")"
+
+if __awsvm_is_json; then
+  cfg_esc="$(__awsvm_json_escape "$CONFIG_NAME")"
+  prf_esc="$(__awsvm_json_escape "$PROFILE")"
+  reg_esc="$(__awsvm_json_escape "$AWS_DEFAULT_REGION")"
+  has_key="false"
+  has_secret="false"
+  has_token="false"
+  [ -n "$AWS_ACCESS_KEY_ID" ] && has_key="true"
+  [ -n "$AWS_SECRET_ACCESS_KEY" ] && has_secret="true"
+  [ -n "$AWS_SESSION_TOKEN" ] && has_token="true"
+  __awsvm_emit_success "$CONFIG_NAME" "$stdout_str" "{\"mode\":\"env\",\"config\":${cfg_esc},\"profile\":${prf_esc},\"region\":${reg_esc},\"has_access_key\":${has_key},\"has_secret_key\":${has_secret},\"has_session_token\":${has_token}}"
+else
+  printf '%s\n' "$stdout_str"
 fi

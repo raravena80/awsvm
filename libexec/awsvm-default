@@ -6,14 +6,41 @@
 
 set -e
 
-if [ -z "$1" ]; then
-  awsvm use "default"
-  exit 0
+source "$_AWSVM_ROOT/share/awsvm/config.sh"
+source "$_AWSVM_ROOT/share/awsvm/colors.sh"
+source "$_AWSVM_ROOT/share/awsvm/json.sh"
+
+# Provide awsvm completions
+if [ "${1:-}" = "--complete" ]; then
+  exec awsvm-use --complete
 fi
 
-__awsvm_config $1
+target_arg="${1:-}"
+if [ -z "$target_arg" ] && [ -n "${AWSVM_INPUT_JSON:-}" ]; then
+  target_arg="$(__awsvm_input_get "config" "")"
+fi
 
-rm -f $default_path
-ln -s $config $default_path
+if [ -z "$target_arg" ]; then
+  exec awsvm-use "default"
+fi
 
-printf "${AWSVM_COLOR_GREEN}Default aws configuration set to: %s${AWSVM_COLOR_RESET}\\n" "$config"
+__awsvm_config "$target_arg"
+
+if [ ! -d "$_AWSVM_ROOT/$config_path" ]; then
+  __awsvm_emit_error "No configuration with that name was found" "not_found" 2 "$target_arg"
+fi
+
+__awsvm_check_mutating "default"
+
+if ! __awsvm_is_dry_run; then
+  rm -f "$default_path"
+  ln -s "$config" "$default_path"
+fi
+
+msg="Default aws configuration set to: $config"
+if __awsvm_is_json; then
+  cfg_esc="$(__awsvm_json_escape "$config")"
+  __awsvm_emit_success "$config" "$msg" "{\"default_config\":${cfg_esc}}"
+else
+  printf "${AWSVM_COLOR_GREEN}Default aws configuration set to: %s${AWSVM_COLOR_RESET}\n" "$config"
+fi

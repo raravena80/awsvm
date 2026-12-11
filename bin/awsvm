@@ -6,7 +6,8 @@ resolve_link() {
 }
 
 abs_dirname() {
-  local cwd="$(pwd)"
+  local cwd
+  cwd="$(pwd)"
   local path="$1"
 
   while [ -n "$path" ]; do
@@ -20,31 +21,137 @@ abs_dirname() {
 }
 
 libexec_path="$(abs_dirname "$0")"
-export _AWSVM_ROOT="$(abs_dirname "$libexec_path")"
+export _AWSVM_ROOT="${_AWSVM_ROOT:-$(abs_dirname "$libexec_path")}"
 export PATH="$_AWSVM_ROOT/libexec:$PATH"
 
-# Include shared files
-source $_AWSVM_ROOT/share/awsvm/version.sh
-source $_AWSVM_ROOT/share/awsvm/config.sh
-source $_AWSVM_ROOT/share/awsvm/colors.sh
+# Parse global agent-first CLI flags while preserving subcommand arguments
+export AWSVM_OUTPUT="${AWSVM_OUTPUT:-text}"
+export AWSVM_DRY_RUN="${AWSVM_DRY_RUN:-0}"
+export AWSVM_READ_ONLY="${AWSVM_READ_ONLY:-0}"
+export AWSVM_TIMEOUT="${AWSVM_TIMEOUT:-}"
+export AWSVM_MAX_OUTPUT_BYTES="${AWSVM_MAX_OUTPUT_BYTES:-}"
+export AWSVM_INPUT_JSON="${AWSVM_INPUT_JSON:-}"
 
-command="$1"
+ARGS=()
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -o|--output)
+      if [ $# -lt 2 ]; then
+        echo "awsvm: --output requires an argument (text|json|jsonl)" >&2
+        exit 1
+      fi
+      export AWSVM_OUTPUT="$2"
+      shift 2
+      ;;
+    --output=*)
+      export AWSVM_OUTPUT="${1#*=}"
+      shift
+      ;;
+    --dry-run)
+      export AWSVM_DRY_RUN="1"
+      shift
+      ;;
+    --read-only)
+      export AWSVM_READ_ONLY="1"
+      shift
+      ;;
+    --timeout)
+      if [ $# -lt 2 ]; then
+        echo "awsvm: --timeout requires a value in seconds" >&2
+        exit 1
+      fi
+      export AWSVM_TIMEOUT="$2"
+      shift 2
+      ;;
+    --timeout=*)
+      export AWSVM_TIMEOUT="${1#*=}"
+      shift
+      ;;
+    --max-output-bytes)
+      if [ $# -lt 2 ]; then
+        echo "awsvm: --max-output-bytes requires an integer value" >&2
+        exit 1
+      fi
+      export AWSVM_MAX_OUTPUT_BYTES="$2"
+      shift 2
+      ;;
+    --max-output-bytes=*)
+      export AWSVM_MAX_OUTPUT_BYTES="${1#*=}"
+      shift
+      ;;
+    --input-json)
+      if [ $# -lt 2 ]; then
+        echo "awsvm: --input-json requires a JSON payload" >&2
+        exit 1
+      fi
+      export AWSVM_INPUT_JSON="$2"
+      shift 2
+      ;;
+    --input-json=*)
+      export AWSVM_INPUT_JSON="${1#*=}"
+      shift
+      ;;
+    *)
+      ARGS+=("$1")
+      shift
+      ;;
+  esac
+done
+
+set -- "${ARGS[@]}"
+
+# Include shared files
+source "$_AWSVM_ROOT/share/awsvm/version.sh"
+source "$_AWSVM_ROOT/share/awsvm/config.sh"
+source "$_AWSVM_ROOT/share/awsvm/colors.sh"
+source "$_AWSVM_ROOT/share/awsvm/json.sh"
+
+__awsvm_validate_input_json
+
+# Allow overriding global flags via --input-json
+if [ -n "${AWSVM_INPUT_JSON:-}" ]; then
+  json_dry_run="$(__awsvm_input_get "dry_run" "")"
+  [ "$json_dry_run" = "true" ] && export AWSVM_DRY_RUN="1"
+  json_read_only="$(__awsvm_input_get "read_only" "")"
+  [ "$json_read_only" = "true" ] && export AWSVM_READ_ONLY="1"
+  json_output="$(__awsvm_input_get "output" "")"
+  [ -n "$json_output" ] && export AWSVM_OUTPUT="$json_output"
+fi
+
+case "$AWSVM_OUTPUT" in
+  text|json|jsonl) ;;
+  *)
+    AWSVM_OUTPUT="text"
+    __awsvm_emit_error "Invalid output format: must be text, json, or jsonl" "validation_error" 1
+    ;;
+esac
+
+command="${1:-}"
+if [ -z "$command" ] && [ -n "${AWSVM_INPUT_JSON:-}" ]; then
+  command="$(__awsvm_input_get "command" "")"
+fi
+export AWSVM_COMMAND="${command:-help}"
+
 case "$command" in
 "" | "-h" | "--help" )
   exec awsvm-help
   ;;
+"-v" | "--version" )
+  exec awsvm-version
+  ;;
 * )
   command_path="$(command -v "awsvm-$command" || true)"
   if [ ! -x "$command_path" ]; then
-    awsvm_config="$(awsvm-list | grep $command || true)"
-    if [ ! -z "$awsvm_config" ]; then
+    # Check if command matches an existing configuration name (exact match)
+    if [ -d "$_AWSVM_ROOT/configurations/$command" ] && [ "$command" != "default" ]; then
       command_path="$(command -v "awsvm-use")"
     else
-      echo "awsvm: no such command \`$command'" >&2
-      exit 1
+      __awsvm_emit_error "awsvm: no such command \`$command'" "validation_error" 1 "$command"
     fi
   else
-    shift
+    if [ $# -gt 0 ]; then
+      shift
+    fi
   fi
 
   exec "$command_path" "$@"

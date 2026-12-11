@@ -4,9 +4,6 @@
   run awsvm prefix
 
   [ "$status" -eq 0 ]
-  if [ ! -z $TRAVIS_BUILD_DIR ]; then
-    [ "$output" = "$TRAVIS_BUILD_DIR" ]
-  else
-    [ "$output" = "/root/.awsvm" ]
-  fi
+  expected="${CODE_PATH:-${TRAVIS_BUILD_DIR:-/root/.awsvm}}"
+  [ "$output" = "$expected" ]
 }

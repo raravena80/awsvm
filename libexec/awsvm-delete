@@ -5,23 +5,55 @@
 
 set -e
 
-if [ -z "$1" ]; then
-  printf "${AWSVM_COLOR_RED}No name provided${AWSVM_COLOR_RESET}\\n" >&2
-  exit 1
+source "$_AWSVM_ROOT/share/awsvm/config.sh"
+source "$_AWSVM_ROOT/share/awsvm/colors.sh"
+source "$_AWSVM_ROOT/share/awsvm/json.sh"
+
+# Provide awsvm completions
+if [ "${1:-}" = "--complete" ]; then
+  exec awsvm-use --complete
 fi
 
-__awsvm_config $1
-
-default_config=$(readlink $default_path) || true
-if [[ "$default_config" == "$config" ]]; then
-  rm $default_path
+target_arg="${1:-}"
+if [ -z "$target_arg" ] && [ -n "${AWSVM_INPUT_JSON:-}" ]; then
+  target_arg="$(__awsvm_input_get "config" "")"
 fi
 
-current_config=$(readlink $current_path | sed "s/$configurations\///")
-if [[ "$current_config" == "$config" ]]; then
-  rm $current_path
+if [ -z "$target_arg" ]; then
+  __awsvm_emit_error "No name provided" "validation_error" 1 "delete"
 fi
 
-rm -rf $_AWSVM_ROOT/$config_path
+__awsvm_config "$target_arg"
 
-printf "${AWSVM_COLOR_GREEN}Removed %s${AWSVM_COLOR_RESET}\\n" "$config"
+if [ ! -d "$_AWSVM_ROOT/$config_path" ]; then
+  __awsvm_emit_error "No configuration named $target_arg found." "not_found" 1 "$target_arg"
+fi
+
+__awsvm_check_mutating "delete"
+
+if ! __awsvm_is_dry_run; then
+  default_config=""
+  if [ -L "$default_path" ]; then
+    default_config="$(readlink "$default_path" | sed "s|^$configurations/||; s|^$_AWSVM_ROOT/$configurations/||")"
+  fi
+  if [[ "$default_config" == "$config" ]]; then
+    rm -f "$default_path"
+  fi
+
+  current_config=""
+  if [ -L "$current_path" ]; then
+    current_config="$(readlink "$current_path" | sed "s|^$configurations/||; s|^$_AWSVM_ROOT/$configurations/||")"
+  fi
+  if [[ "$current_config" == "$config" ]]; then
+    rm -f "$current_path"
+  fi
+
+  rm -rf "$_AWSVM_ROOT/$config_path"
+fi
+
+if __awsvm_is_json; then
+  cfg_esc="$(__awsvm_json_escape "$config")"
+  __awsvm_emit_success "$config" "Removed $config" "{\"config\":${cfg_esc},\"deleted\":true}"
+else
+  printf "${AWSVM_COLOR_GREEN}Removed %s${AWSVM_COLOR_RESET}\n" "$config"
+fi

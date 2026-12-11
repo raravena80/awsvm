@@ -1,20 +1,53 @@
 #!/usr/bin/env bash
 # Usage: awsvm update
 # Summary: This will update awsvm to the latest using git
-# Help: This command makes it easy to update awsvm to the latest version from trobrock/awsvm@master
+# Help: This command makes it easy to update awsvm to the latest version from raravena80/awsvm@main
 
 set -e
 
-__awsvm_config $1
+source "$_AWSVM_ROOT/share/awsvm/config.sh"
+source "$_AWSVM_ROOT/share/awsvm/colors.sh"
+source "$_AWSVM_ROOT/share/awsvm/json.sh"
 
-cd $_AWSVM_ROOT
+__awsvm_config "${1:-}"
+__awsvm_check_mutating "update"
+
+if __awsvm_is_dry_run; then
+  if __awsvm_is_json; then
+    __awsvm_emit_success "update" "Dry-run: would fetch tags and update $_AWSVM_ROOT" "{\"updated\":false}" "skipped"
+  else
+    printf "${AWSVM_COLOR_YELLOW}Dry-run: would update awsvm in %s${AWSVM_COLOR_RESET}\n" "$_AWSVM_ROOT"
+  fi
+  exit 0
+fi
+
+cd "$_AWSVM_ROOT"
 git fetch --tags origin
-tag="$( git describe --tags --abbrev=0 `git rev-list --tags --max-count=1` )"
-diff="$( git cherry -v HEAD $tag | wc -l )"
+latest_rev="$(git rev-list --tags --max-count=1 2>/dev/null || true)"
+if [ -z "$latest_rev" ]; then
+  if __awsvm_is_json; then
+    __awsvm_emit_success "update" "Already up to date." "{\"updated\":false}"
+  else
+    printf "${AWSVM_COLOR_YELLOW}Already up to date.${AWSVM_COLOR_RESET}\n"
+  fi
+  exit 0
+fi
+tag="$(git describe --tags --abbrev=0 "$latest_rev")"
+diff="$(git cherry -v HEAD "$tag" | wc -l | tr -d ' ')"
 
 if [ "$diff" -eq 0 ]; then
-  printf "${AWSVM_COLOR_YELLOW}Already up to date.${AWSVM_COLOR_RESET}\\n"
+  if __awsvm_is_json; then
+    t_esc="$(__awsvm_json_escape "$tag")"
+    __awsvm_emit_success "update" "Already up to date." "{\"updated\":false,\"tag\":${t_esc}}"
+  else
+    printf "${AWSVM_COLOR_YELLOW}Already up to date.${AWSVM_COLOR_RESET}\n"
+  fi
 else
-  git reset --hard $tag
-  printf "${AWSVM_COLOR_GREEN}Updated to %s!${AWSVM_COLOR_RESET}\\n" "$tag"
+  git reset --hard "$tag"
+  if __awsvm_is_json; then
+    t_esc="$(__awsvm_json_escape "$tag")"
+    __awsvm_emit_success "update" "Updated to $tag!" "{\"updated\":true,\"tag\":${t_esc}}"
+  else
+    printf "${AWSVM_COLOR_GREEN}Updated to %s!${AWSVM_COLOR_RESET}\n" "$tag"
+  fi
 fi

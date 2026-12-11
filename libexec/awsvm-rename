@@ -5,23 +5,67 @@
 
 set -e
 
-__awsvm_config $1
+source "$_AWSVM_ROOT/share/awsvm/config.sh"
+source "$_AWSVM_ROOT/share/awsvm/colors.sh"
+source "$_AWSVM_ROOT/share/awsvm/json.sh"
 
-if [ -z "$config" ]; then
-  printf "${AWSVM_COLOR_RED}No name provided${AWSVM_COLOR_RESET}\\n" >&2
-  exit 1
+# Provide awsvm completions
+if [ "${1:-}" = "--complete" ]; then
+  exec awsvm-use --complete
 fi
 
-if [ ! -d $_AWSVM_ROOT/$config_path ]; then
-  printf "${AWSVM_COLOR_RED}No configuration named %s found.${AWSVM_COLOR_RESET}\\n" "$1" >&2
-  awsvm list
-  exit 1
+src_arg="${1:-}"
+dst_arg="${2:-}"
+if [ -n "${AWSVM_INPUT_JSON:-}" ]; then
+  [ -z "$src_arg" ] && src_arg="$(__awsvm_input_get "source" "$(__awsvm_input_get "config" "")")"
+  [ -z "$dst_arg" ] && dst_arg="$(__awsvm_input_get "destination" "$(__awsvm_input_get "new_config" "")")"
 fi
 
-if [ -z "$2" ]; then
-  printf "${AWSVM_COLOR_RED}No destination name provided${AWSVM_COLOR_RESET}\\n" >&2
-  exit 1
+if [ -z "$src_arg" ]; then
+  __awsvm_emit_error "No name provided" "validation_error" 1 "rename"
 fi
 
-printf "${AWSVM_COLOR_GREEN}Renaming: %s to %s${AWSVM_COLOR_RESET}\\n" "$config" "$2"
-mv $_AWSVM_ROOT/$config_path $_AWSVM_ROOT/$configurations/$2
+__awsvm_config "$src_arg"
+
+if [ ! -d "$_AWSVM_ROOT/$config_path" ]; then
+  if __awsvm_is_json; then
+    __awsvm_emit_error "No configuration named $src_arg found." "not_found" 1 "$src_arg"
+  else
+    printf "${AWSVM_COLOR_RED}No configuration named %s found.${AWSVM_COLOR_RESET}\n" "$src_arg" >&2
+    awsvm list >&2
+    exit 1
+  fi
+fi
+
+if [ -z "$dst_arg" ]; then
+  __awsvm_emit_error "No destination name provided" "validation_error" 1 "$src_arg"
+fi
+
+__awsvm_check_mutating "rename"
+
+if ! __awsvm_is_dry_run; then
+  mv "$_AWSVM_ROOT/$config_path" "$_AWSVM_ROOT/$configurations/$dst_arg"
+  # Update current/default symlinks if they pointed to the old name
+  if [ -L "$default_path" ]; then
+    default_config="$(readlink "$default_path" | sed "s|^$configurations/||; s|^$_AWSVM_ROOT/$configurations/||")"
+    if [ "$default_config" = "$config" ]; then
+      rm -f "$default_path"
+      ln -s "$dst_arg" "$default_path"
+    fi
+  fi
+  if [ -L "$current_path" ]; then
+    current_config="$(readlink "$current_path" | sed "s|^$configurations/||; s|^$_AWSVM_ROOT/$configurations/||")"
+    if [ "$current_config" = "$config" ]; then
+      rm -f "$current_path"
+      ln -s "$configurations/$dst_arg" "$current_path"
+    fi
+  fi
+fi
+
+if __awsvm_is_json; then
+  src_esc="$(__awsvm_json_escape "$config")"
+  dst_esc="$(__awsvm_json_escape "$dst_arg")"
+  __awsvm_emit_success "$dst_arg" "Renaming: $config to $dst_arg" "{\"source\":${src_esc},\"destination\":${dst_esc}}"
+else
+  printf "${AWSVM_COLOR_GREEN}Renaming: %s to %s${AWSVM_COLOR_RESET}\n" "$config" "$dst_arg"
+fi

@@ -1,31 +1,81 @@
 #!/usr/bin/env bash
 # Usage: awsvm list
 # Summary: List all the available awsvm configurations
-# Help: This command will show you all your available knife aws configurations
+# Help: This command will show you all your available aws configurations
 
 set -e
 
+source "$_AWSVM_ROOT/share/awsvm/config.sh"
+source "$_AWSVM_ROOT/share/awsvm/colors.sh"
+source "$_AWSVM_ROOT/share/awsvm/json.sh"
+
 __awsvm_config
 
-default_config=$(readlink $default_path) || true
-for c in $(ls $_AWSVM_ROOT/$configurations)
-do
-  if [[ "$c" == "default" ]]; then
-    continue
-  fi
+default_config=""
+if [ -L "$default_path" ]; then
+  default_config="$(readlink "$default_path" | sed "s|^$configurations/||; s|^$_AWSVM_ROOT/$configurations/||")"
+fi
 
-  if [[ "$c" == "$config" && "$c" == "$default_config" ]]; then
-    printf "${AWSVM_COLOR_GREEN}*=${AWSVM_COLOR_YELLOW} %s${AWSVM_COLOR_RESET}\\n" "$c"
-  elif [[ "$c" == "$config" ]]; then
-    printf "${AWSVM_COLOR_GREEN}=> %s${AWSVM_COLOR_RESET}\\n" "$c"
-  elif [[ "$c" == "$default_config" ]]; then
-    printf "${AWSVM_COLOR_YELLOW}*  %s${AWSVM_COLOR_RESET}\\n" "$c"
-  else
-    printf "   %s\\n" "$c"
+if __awsvm_is_json; then
+  items=()
+  total=0
+  if [ -d "$_AWSVM_ROOT/$configurations" ]; then
+    for dir in "$_AWSVM_ROOT/$configurations"/*; do
+      [ -e "$dir" ] || continue
+      c="$(basename "$dir")"
+      [[ "$c" == "default" ]] && continue
+      total=$((total + 1))
+      is_cur="false"
+      is_def="false"
+      [[ "$c" == "$config" ]] && is_cur="true"
+      [[ "$c" == "$default_config" ]] && is_def="true"
+      c_esc="$(__awsvm_json_escape "$c")"
+      p_esc="$(__awsvm_json_escape "$dir")"
+      items+=("{\"target\":${c_esc},\"status\":\"succeeded\",\"duration_ms\":0,\"details\":{\"name\":${c_esc},\"path\":${p_esc},\"is_current\":${is_cur},\"is_default\":${is_def}}}")
+    done
   fi
-done
+  dry_run="false"
+  read_only="false"
+  __awsvm_is_dry_run && dry_run="true"
+  __awsvm_is_read_only && read_only="true"
+  joined=""
+  for i in "${!items[@]}"; do
+    if [ "$i" -gt 0 ]; then
+      joined="${joined},${items[$i]}"
+    else
+      joined="${items[$i]}"
+    fi
+  done
+  payload="{\"ok\":true,\"summary\":{\"total\":${total},\"succeeded\":${total},\"failed\":0,\"skipped\":0,\"duration_ms\":0,\"dry_run\":${dry_run},\"read_only\":${read_only}},\"results\":[${joined}]}"
+  if [ "${AWSVM_OUTPUT:-}" = "json" ] && command -v jq >/dev/null 2>&1; then
+    printf '%s\n' "$payload" | jq .
+  else
+    printf '%s\n' "$payload"
+  fi
+  exit 0
+fi
+
+if [ -d "$_AWSVM_ROOT/$configurations" ]; then
+  for dir in "$_AWSVM_ROOT/$configurations"/*; do
+    [ -e "$dir" ] || continue
+    c="$(basename "$dir")"
+    if [[ "$c" == "default" ]]; then
+      continue
+    fi
+
+    if [[ "$c" == "$config" && "$c" == "$default_config" ]]; then
+      printf "${AWSVM_COLOR_GREEN}*=${AWSVM_COLOR_YELLOW} %s${AWSVM_COLOR_RESET}\n" "$c"
+    elif [[ "$c" == "$config" ]]; then
+      printf "${AWSVM_COLOR_GREEN}=> %s${AWSVM_COLOR_RESET}\n" "$c"
+    elif [[ "$c" == "$default_config" ]]; then
+      printf "${AWSVM_COLOR_YELLOW}*  %s${AWSVM_COLOR_RESET}\n" "$c"
+    else
+      printf "   %s\n" "$c"
+    fi
+  done
+fi
 
 echo
-printf "${AWSVM_COLOR_GREEN}=>${AWSVM_COLOR_RESET} - current\\n"
-printf "${AWSVM_COLOR_GREEN}*=${AWSVM_COLOR_YELLOW}${AWSVM_COLOR_RESET} - current and default\\n"
-printf "${AWSVM_COLOR_YELLOW}*${AWSVM_COLOR_RESET}  - default\\n"
+printf "${AWSVM_COLOR_GREEN}=>${AWSVM_COLOR_RESET} - current\n"
+printf "${AWSVM_COLOR_GREEN}*=${AWSVM_COLOR_YELLOW}${AWSVM_COLOR_RESET} - current and default\n"
+printf "${AWSVM_COLOR_YELLOW}*${AWSVM_COLOR_RESET}  - default\n"

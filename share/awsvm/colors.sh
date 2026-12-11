@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
-# Check if stdout is a terminal
-if [ -t 1 ]; then
+# Check if stdout is a terminal and output mode is text
+if [ -t 1 ] && [ "${AWSVM_OUTPUT:-text}" = "text" ] && [ -z "${NO_COLOR:-}" ]; then
   export AWSVM_COLOR_RESET="\033[0m"
   export AWSVM_COLOR_RED="\033[0;31m"
   export AWSVM_COLOR_GREEN="\033[0;32m"
