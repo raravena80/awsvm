@@ -47,7 +47,7 @@ if __awsvm_is_json; then
     fi
   done
   payload="{\"ok\":true,\"summary\":{\"total\":${total},\"succeeded\":${total},\"failed\":0,\"skipped\":0,\"duration_ms\":0,\"dry_run\":${dry_run},\"read_only\":${read_only}},\"results\":[${joined}]}"
-  if [ "${AWSVM_OUTPUT:-}" = "json" ] && command -v jq >/dev/null 2>&1; then
+  if [ "${AWSVM_OUTPUT:-}" = "json" ]; then
     printf '%s\n' "$payload" | jq .
   else
     printf '%s\n' "$payload"

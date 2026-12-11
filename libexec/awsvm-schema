@@ -120,10 +120,8 @@ SCHEMA_JSON=$(cat <<EOF
 EOF
 )
 
-if [ "${AWSVM_OUTPUT:-}" = "jsonl" ] && command -v jq >/dev/null 2>&1; then
+if [ "${AWSVM_OUTPUT:-}" = "jsonl" ]; then
   printf '%s\n' "$SCHEMA_JSON" | jq -c .
-elif command -v jq >/dev/null 2>&1; then
-  printf '%s\n' "$SCHEMA_JSON" | jq .
 else
-  printf '%s\n' "$SCHEMA_JSON"
+  printf '%s\n' "$SCHEMA_JSON" | jq .
 fi

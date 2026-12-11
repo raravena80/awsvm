@@ -84,10 +84,8 @@ root_esc="$(__awsvm_json_escape "$_AWSVM_ROOT")"
 
 payload="{\"ok\":true,\"root\":${root_esc},\"current\":${cur_esc},\"default\":${def_esc},\"summary\":{\"total\":${total},\"succeeded\":${total},\"failed\":0,\"skipped\":0,\"duration_ms\":0,\"dry_run\":${dry_run},\"read_only\":${read_only}},\"results\":[${joined}]}"
 
-if [ "${AWSVM_OUTPUT:-}" = "jsonl" ] && command -v jq >/dev/null 2>&1; then
+if [ "${AWSVM_OUTPUT:-}" = "jsonl" ]; then
   printf '%s\n' "$payload" | jq -c .
-elif command -v jq >/dev/null 2>&1; then
-  printf '%s\n' "$payload" | jq .
 else
-  printf '%s\n' "$payload"
+  printf '%s\n' "$payload" | jq .
 fi

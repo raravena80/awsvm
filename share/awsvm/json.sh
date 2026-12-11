@@ -3,19 +3,7 @@
 # Agent-first JSON formatting, RunReport envelope, and safety guardrails for awsvm
 
 __awsvm_json_escape() {
-  local str="${1:-}"
-  if command -v jq >/dev/null 2>&1; then
-    printf '%s' "$str" | jq -Rs .
-  elif command -v python3 >/dev/null 2>&1; then
-    python3 -c 'import json,sys; print(json.dumps(sys.stdin.read()))' <<<"$str"
-  else
-    str="${str//\\/\\\\}"
-    str="${str//\"/\\\"}"
-    str="${str//$'\n'/\\n}"
-    str="${str//$'\r'/\\r}"
-    str="${str//$'\t'/\\t}"
-    printf '"%s"' "$str"
-  fi
+  printf '%s' "${1:-}" | jq -Rs .
 }
 export -f __awsvm_json_escape
 
@@ -43,18 +31,7 @@ __awsvm_input_get() {
     return 0
   fi
   local val=""
-  if command -v jq >/dev/null 2>&1; then
-    val="$(printf '%s' "$AWSVM_INPUT_JSON" | jq -r "if .${key} == null then \"\" else (.${key} | tostring) end" 2>/dev/null || true)"
-  elif command -v python3 >/dev/null 2>&1; then
-    val="$(AWSVM_KEY="$key" python3 -c 'import json,os,sys
-try:
-  d = json.loads(sys.stdin.read())
-  v = d.get(os.environ["AWSVM_KEY"])
-  if v is not None:
-    print(str(v).lower() if isinstance(v, bool) else v)
-except Exception:
-  pass' <<<"$AWSVM_INPUT_JSON")"
-  fi
+  val="$(printf '%s' "$AWSVM_INPUT_JSON" | jq -r "if .${key} == null then \"\" else (.${key} | tostring) end" 2>/dev/null || true)"
   if [ -n "$val" ]; then
     printf '%s' "$val"
   else
@@ -68,14 +45,8 @@ __awsvm_validate_input_json() {
   if [ -z "${AWSVM_INPUT_JSON:-}" ]; then
     return 0
   fi
-  if command -v jq >/dev/null 2>&1; then
-    if ! printf '%s' "$AWSVM_INPUT_JSON" | jq -e 'type == "object"' >/dev/null 2>&1; then
-      __awsvm_emit_error "Invalid --input-json payload: expected a JSON object" "validation_error" 1
-    fi
-  elif command -v python3 >/dev/null 2>&1; then
-    if ! python3 -c 'import json,sys; d=json.loads(sys.stdin.read()); assert isinstance(d, dict)' <<<"$AWSVM_INPUT_JSON" 2>/dev/null; then
-      __awsvm_emit_error "Invalid --input-json payload: expected a JSON object" "validation_error" 1
-    fi
+  if ! printf '%s' "$AWSVM_INPUT_JSON" | jq -e 'type == "object"' >/dev/null 2>&1; then
+    __awsvm_emit_error "Invalid --input-json payload: expected a JSON object" "validation_error" 1
   fi
 }
 export -f __awsvm_validate_input_json
@@ -99,18 +70,14 @@ __awsvm_emit_error() {
     local tgt_json
     tgt_json="$(__awsvm_json_escape "$target")"
 
-    local payload
-    payload=$(cat <<EOF
-{"ok":false,"summary":{"total":1,"succeeded":0,"failed":1,"skipped":0,"duration_ms":0,"dry_run":${dry_run},"read_only":${read_only}},"results":[{"target":${tgt_json},"status":"failed","duration_ms":0,"error":${msg_json},"error_category":${cat_json}}]}
-EOF
-)
-    if [ "${AWSVM_OUTPUT:-}" = "json" ] && command -v jq >/dev/null 2>&1; then
+    local payload="{\"ok\":false,\"summary\":{\"total\":1,\"succeeded\":0,\"failed\":1,\"skipped\":0,\"duration_ms\":0,\"dry_run\":${dry_run},\"read_only\":${read_only}},\"results\":[{\"target\":${tgt_json},\"status\":\"failed\",\"duration_ms\":0,\"error\":${msg_json},\"error_category\":${cat_json}}]}"
+    if [ "${AWSVM_OUTPUT:-}" = "json" ]; then
       printf '%s\n' "$payload" | jq .
     else
       printf '%s\n' "$payload"
     fi
   else
-    printf "${AWSVM_COLOR_RED}%s${AWSVM_COLOR_RESET}\n" "$message" >&2
+    printf "%b%s%b\n" "$AWSVM_COLOR_RED" "$message" "$AWSVM_COLOR_RESET" >&2
   fi
   exit "$exit_code"
 }
@@ -137,12 +104,8 @@ __awsvm_emit_success() {
   local read_only="false"
   local succeeded=1
   local skipped=0
-  if __awsvm_is_dry_run; then
-    dry_run="true"
-  fi
-  if __awsvm_is_read_only; then
-    read_only="true"
-  fi
+  __awsvm_is_dry_run && dry_run="true"
+  __awsvm_is_read_only && read_only="true"
   if [ "$status" = "skipped" ]; then
     succeeded=0
     skipped=1
@@ -155,23 +118,16 @@ __awsvm_emit_success() {
   local st_json
   st_json="$(__awsvm_json_escape "$status")"
 
-  local payload
-  payload=$(cat <<EOF
-{"ok":true,"summary":{"total":1,"succeeded":${succeeded},"failed":0,"skipped":${skipped},"duration_ms":0,"dry_run":${dry_run},"read_only":${read_only}},"results":[{"target":${tgt_json},"status":${st_json},"stdout":${msg_json},"details":${details_json},"duration_ms":0}]}
-EOF
-)
+  local payload="{\"ok\":true,\"summary\":{\"total\":1,\"succeeded\":${succeeded},\"failed\":0,\"skipped\":${skipped},\"duration_ms\":0,\"dry_run\":${dry_run},\"read_only\":${read_only}},\"results\":[{\"target\":${tgt_json},\"status\":${st_json},\"stdout\":${msg_json},\"details\":${details_json},\"duration_ms\":0}]}"
 
   if [ -n "${AWSVM_MAX_OUTPUT_BYTES:-}" ] && [ "${AWSVM_MAX_OUTPUT_BYTES:-0}" -gt 0 ] 2>/dev/null; then
     local len="${#payload}"
     if [ "$len" -gt "$AWSVM_MAX_OUTPUT_BYTES" ]; then
-      payload=$(cat <<EOF
-{"ok":true,"truncated":true,"max_output_bytes":${AWSVM_MAX_OUTPUT_BYTES},"summary":{"total":1,"succeeded":${succeeded},"failed":0,"skipped":${skipped},"duration_ms":0,"dry_run":${dry_run},"read_only":${read_only}},"results":[{"target":${tgt_json},"status":${st_json},"stdout":${msg_json},"truncated":true,"duration_ms":0}]}
-EOF
-)
+      payload="{\"ok\":true,\"truncated\":true,\"max_output_bytes\":${AWSVM_MAX_OUTPUT_BYTES},\"summary\":{\"total\":1,\"succeeded\":${succeeded},\"failed\":0,\"skipped\":${skipped},\"duration_ms\":0,\"dry_run\":${dry_run},\"read_only\":${read_only}},\"results\":[{\"target\":${tgt_json},\"status\":${st_json},\"stdout\":${msg_json},\"truncated\":true,\"duration_ms\":0}]}"
     fi
   fi
 
-  if [ "${AWSVM_OUTPUT:-}" = "json" ] && command -v jq >/dev/null 2>&1; then
+  if [ "${AWSVM_OUTPUT:-}" = "json" ]; then
     printf '%s\n' "$payload" | jq .
   else
     printf '%s\n' "$payload"

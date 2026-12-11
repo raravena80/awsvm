@@ -128,6 +128,9 @@ teardown() {
   [ "$status" -eq 0 ]
   [ -f "$(awsvm prefix)/exports/example.tar.gz" ]
 
+  run awsvm export example --archive
+  [ "$status" -eq 0 ]
+
   run awsvm --dry-run update
   [ "$status" -eq 0 ]
 

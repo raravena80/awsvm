@@ -70,9 +70,12 @@ EOF
 }
 
 @test "--output json returns RunReport envelope across all subcommands" {
-  run awsvm --output=json --timeout=5 --max-output-bytes=65536 --input-json='{"config":"agent_test"}' create
+  run awsvm --output json --timeout 5 --max-output-bytes 65536 --input-json '{"command":"create","config":"agent_test","output":"json"}'
   [ "$status" -eq 0 ]
   echo "$output" | jq -e '.ok == true and .summary.succeeded == 1 and .results[0].target == "agent_test"' >/dev/null
+
+  run awsvm --output=json --timeout=5 --max-output-bytes=65536 --input-json='{"config":"agent_test"}' use
+  [ "$status" -eq 0 ]
 
   run awsvm --output json default agent_test
   [ "$status" -eq 0 ]

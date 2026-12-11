@@ -36,11 +36,7 @@ ARGS=()
 while [ $# -gt 0 ]; do
   case "$1" in
     -o|--output)
-      if [ $# -lt 2 ]; then
-        echo "awsvm: --output requires an argument (text|json|jsonl)" >&2
-        exit 1
-      fi
-      export AWSVM_OUTPUT="$2"
+      export AWSVM_OUTPUT="${2:-}"
       shift 2
       ;;
     --output=*)
@@ -56,11 +52,7 @@ while [ $# -gt 0 ]; do
       shift
       ;;
     --timeout)
-      if [ $# -lt 2 ]; then
-        echo "awsvm: --timeout requires a value in seconds" >&2
-        exit 1
-      fi
-      export AWSVM_TIMEOUT="$2"
+      export AWSVM_TIMEOUT="${2:-}"
       shift 2
       ;;
     --timeout=*)
@@ -68,11 +60,7 @@ while [ $# -gt 0 ]; do
       shift
       ;;
     --max-output-bytes)
-      if [ $# -lt 2 ]; then
-        echo "awsvm: --max-output-bytes requires an integer value" >&2
-        exit 1
-      fi
-      export AWSVM_MAX_OUTPUT_BYTES="$2"
+      export AWSVM_MAX_OUTPUT_BYTES="${2:-}"
       shift 2
       ;;
     --max-output-bytes=*)
@@ -80,11 +68,7 @@ while [ $# -gt 0 ]; do
       shift
       ;;
     --input-json)
-      if [ $# -lt 2 ]; then
-        echo "awsvm: --input-json requires a JSON payload" >&2
-        exit 1
-      fi
-      export AWSVM_INPUT_JSON="$2"
+      export AWSVM_INPUT_JSON="${2:-}"
       shift 2
       ;;
     --input-json=*)
