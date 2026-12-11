@@ -88,10 +88,21 @@ jobs:
         run: |
           kcov --include-path="$(pwd)/bin,$(pwd)/libexec,$(pwd)/share" coverage ./test/test.sh bash
           if [ -f coverage/test.sh/coverage.json ]; then
+            ws="$(pwd)/"
             pct=$(jq -r '.percent_covered' coverage/test.sh/coverage.json)
             covered=$(jq -r '.covered_lines' coverage/test.sh/coverage.json)
             total=$(jq -r '.total_lines' coverage/test.sh/coverage.json)
-            echo "### Bash Code Coverage: ${pct}% (${covered}/${total} lines)" >> "$GITHUB_STEP_SUMMARY"
+            {
+              echo "### 📊 Bash Code Coverage: ${pct}% (${covered} / ${total} lines)"
+              echo ""
+              echo "| File | Coverage | Covered / Total |"
+              echo "| :--- | ---: | ---: |"
+              jq -r --arg ws "$ws" '
+                .files
+                | sort_by(.file)[]
+                | "| `\(.file | sub("^" + $ws; ""))` | **\(.percent_covered)%** | \(.covered_lines) / \(.total_lines) |"
+              ' coverage/test.sh/coverage.json
+            } >> "$GITHUB_STEP_SUMMARY"
             echo "Code coverage: ${pct}% (${covered}/${total} lines)"
           fi
 
