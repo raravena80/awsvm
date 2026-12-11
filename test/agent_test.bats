@@ -211,4 +211,13 @@ EOF
   [ "$status" -eq 0 ]
   echo "$output" | jq -e '.id == 7 and .result.isError == true' >/dev/null
   echo "$output" | jq -r '.result.content[0].text' | jq -e '.ok == false and .results[0].error_category == "policy_blocked"' >/dev/null
+
+  # Verify MCP --install registers config in HOME
+  local tmp_home
+  tmp_home="$(mktemp -d)"
+  run env HOME="$tmp_home" awsvm mcp --install --read-only
+  [ "$status" -eq 0 ]
+  [ -f "$tmp_home/.claude.json" ]
+  jq -e '.mcpServers.awsvm.args == ["mcp","--read-only"]' "$tmp_home/.claude.json" >/dev/null
+  rm -rf "$tmp_home"
 }

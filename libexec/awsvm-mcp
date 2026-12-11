@@ -1,13 +1,16 @@
 #!/usr/bin/env bash
-# Usage: awsvm mcp [--read-only]
-# Summary: Start JSON-RPC 2.0 MCP server over stdio
-# Help: Runs a Model Context Protocol (MCP) server over stdio exposing awsvm tools for AI agents.
+# Usage: awsvm mcp [--read-only] [--install]
+# Summary: Start JSON-RPC 2.0 MCP server over stdio or register it in AI agent configs
+# Help: Runs a Model Context Protocol (MCP) server over stdio exposing awsvm tools for AI agents, or registers awsvm in Claude Code, Cursor, and Antigravity when --install is passed.
 
 set -e
 
 source "$_AWSVM_ROOT/share/awsvm/version.sh"
 source "$_AWSVM_ROOT/share/awsvm/config.sh"
+source "$_AWSVM_ROOT/share/awsvm/colors.sh"
 source "$_AWSVM_ROOT/share/awsvm/json.sh"
+
+INSTALL_MCP="0"
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -15,11 +18,46 @@ while [ $# -gt 0 ]; do
       export AWSVM_READ_ONLY="1"
       shift
       ;;
+    --install)
+      INSTALL_MCP="1"
+      shift
+      ;;
     *)
       shift
       ;;
   esac
 done
+
+if [ "$INSTALL_MCP" = "1" ]; then
+  bin_cmd="$_AWSVM_ROOT/bin/awsvm"
+  args_json='["mcp"]'
+  if __awsvm_is_read_only; then
+    args_json='["mcp","--read-only"]'
+  fi
+
+  updated=()
+  for target_cfg in "$HOME/.claude.json" "$HOME/.cursor/mcp.json" "$HOME/.gemini/antigravity/mcp_config.json"; do
+    mkdir -p "$(dirname "$target_cfg")"
+    if [ ! -f "$target_cfg" ]; then
+      echo '{}' > "$target_cfg"
+    fi
+    tmp_cfg="$(mktemp)"
+    if jq --arg cmd "$bin_cmd" --argjson args "$args_json" '.mcpServers = (.mcpServers // {}) | .mcpServers.awsvm = {"command": $cmd, "args": $args}' "$target_cfg" > "$tmp_cfg" 2>/dev/null; then
+      mv "$tmp_cfg" "$target_cfg"
+      updated+=("$target_cfg")
+    else
+      rm -f "$tmp_cfg"
+    fi
+  done
+
+  msg="Registered awsvm MCP server in: ${updated[*]}"
+  if __awsvm_is_json; then
+    __awsvm_emit_success "mcp" "$msg" "{\"installed\":true}"
+  else
+    printf "%b✓ %s%b\n" "$AWSVM_COLOR_GREEN" "$msg" "$AWSVM_COLOR_RESET"
+  fi
+  exit 0
+fi
 
 TOOLS_JSON=$(cat <<'EOF'
 [

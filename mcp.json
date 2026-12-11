@@ -1,0 +1,14 @@
+{
+  "name": "awsvm",
+  "version": "1.4.0",
+  "description": "Agent-friendly AWS configuration & environment manager with per-directory .awsvm overrides, safety guardrails, and built-in MCP server",
+  "homepage": "https://github.com/raravena80/awsvm",
+  "license": "Apache-2.0",
+  "mcpServers": {
+    "awsvm": {
+      "command": "awsvm",
+      "args": ["mcp", "--read-only"],
+      "transport": "stdio"
+    }
+  }
+}

@@ -2,6 +2,10 @@
 
 `awsvm` is an **agent-friendly AWS configuration and environment manager**, inspired by [rvm](https://rvm.io/), with structured JSON/JSONL output, safety guardrails (`--read-only`, `--dry-run`), configuration archiving, and a built-in **Model Context Protocol (MCP)** server.
 
+<p align="center">
+  <img src="assets/demo.svg" alt="awsvm animated terminal demo" width="860">
+</p>
+
 ## Features
 
 - **Multiple AWS Environments (`~/.awsvm/configurations`)**: Switch `~/.aws` symlinks or export profile credentials across multiple AWS accounts and configurations.
@@ -162,7 +166,21 @@ PS1="\$(awsvm current) $ "
 
 ## AI Agent Integration
 
+Auto-register `awsvm` in Claude Code (`~/.claude.json`), Cursor (`~/.cursor/mcp.json`), and Antigravity with a single command:
+```bash
+$ awsvm mcp --install --read-only
+```
+
 See [SKILL.md](SKILL.md) for instructions on using `awsvm` from Claude Code, Antigravity, Codex, or any MCP-compatible client.
+
+## Part of the Agent-Native Infrastructure Toolkit
+
+| Tool | Description | Install |
+| :--- | :--- | :--- |
+| **[`awsvm`](https://github.com/raravena80/awsvm)** | AWS configuration & environment manager with `.awsvm` local overrides, safety guardrails, and MCP server | `brew install raravena80/tap/awsvm` |
+| **[`sshrunner`](https://github.com/raravena80/sshrunner)** | Parallel SSH command, script, and file runner with fleet drift diffing (`--diff`), ProxyJump bastion support, canary rollouts, and MCP server | `brew install raravena80/tap/sshrunner` |
+| **[`ya`](https://github.com/raravena80/ya)** | Parallel SSH command runner and recursive SCP file/directory copier (`ya scp -r`) with glob filtering, drift diffing, and MCP server | `brew install raravena80/tap/ya` |
+| **[`gotestsshd`](https://github.com/raravena80/gotestsshd)** | Lightweight embeddable SSH and SCP server in Go with fault injection for integration testing | `go get github.com/raravena80/gotestsshd` |
 
 ## Running Tests
 

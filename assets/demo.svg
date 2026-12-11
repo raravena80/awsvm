@@ -1,0 +1,91 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 440" width="100%" height="100%">
+  <defs>
+    <style>
+      .bg { fill: #0d1117; rx: 12px; stroke: #30363d; stroke-width: 1.5px; }
+      .header { fill: #161b22; }
+      .title { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; font-size: 13px; fill: #8b949e; font-weight: 600; text-anchor: middle; }
+      .code { font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace; font-size: 13.5px; fill: #e6edf3; white-space: pre; }
+      .prompt { fill: #58a6ff; font-weight: bold; }
+      .cmd { fill: #f0f6fc; font-weight: 600; }
+      .flag { fill: #79c0ff; }
+      .ok { fill: #3fb950; font-weight: 600; }
+      .warn { fill: #d29922; font-weight: 600; }
+      .err { fill: #f85149; font-weight: 600; }
+      .muted { fill: #8b949e; }
+      .json-key { fill: #7ee787; }
+      .json-str { fill: #a5d6ff; }
+      .json-bool { fill: #ff7b72; }
+
+      .line { opacity: 0; animation-duration: 14s; animation-iteration-count: infinite; animation-timing-function: steps(1, end); }
+      .l1 { animation-name: a1; }
+      .l2 { animation-name: a2; }
+      .l3 { animation-name: a3; }
+      .l4 { animation-name: a4; }
+      .l5 { animation-name: a5; }
+      .l6 { animation-name: a6; }
+      .l7 { animation-name: a7; }
+      .l8 { animation-name: a8; }
+      .l9 { animation-name: a9; }
+
+      @keyframes a1 { 0%, 3% { opacity: 0; } 4%, 95% { opacity: 1; } 96%, 100% { opacity: 0; } }
+      @keyframes a2 { 0%, 11% { opacity: 0; } 12%, 95% { opacity: 1; } 96%, 100% { opacity: 0; } }
+      @keyframes a3 { 0%, 22% { opacity: 0; } 23%, 95% { opacity: 1; } 96%, 100% { opacity: 0; } }
+      @keyframes a4 { 0%, 30% { opacity: 0; } 31%, 95% { opacity: 1; } 96%, 100% { opacity: 0; } }
+      @keyframes a5 { 0%, 42% { opacity: 0; } 43%, 95% { opacity: 1; } 96%, 100% { opacity: 0; } }
+      @keyframes a6 { 0%, 50% { opacity: 0; } 51%, 95% { opacity: 1; } 96%, 100% { opacity: 0; } }
+      @keyframes a7 { 0%, 64% { opacity: 0; } 65%, 95% { opacity: 1; } 96%, 100% { opacity: 0; } }
+      @keyframes a8 { 0%, 72% { opacity: 0; } 73%, 95% { opacity: 1; } 96%, 100% { opacity: 0; } }
+      @keyframes a9 { 0%, 82% { opacity: 0; } 83%, 95% { opacity: 1; } 96%, 100% { opacity: 0; } }
+    </style>
+  </defs>
+
+  <rect class="bg" x="2" y="2" width="856" height="436" rx="12"/>
+  <path class="header" d="M 2 14 Q 2 2 14 2 L 846 2 Q 858 2 858 14 L 858 38 L 2 38 Z"/>
+  <line x1="2" y1="38" x2="858" y2="38" stroke="#30363d" stroke-width="1"/>
+  <circle cx="22" cy="20" r="6" fill="#ff5f56"/>
+  <circle cx="42" cy="20" r="6" fill="#ffbd2e"/>
+  <circle cx="62" cy="20" r="6" fill="#27c93f"/>
+  <text class="title" x="430" y="25">awsvm — AWS Environment Manager &amp; MCP Server</text>
+
+  <!-- Step 1: Local .awsvm pinning -->
+  <g class="line l1">
+    <text class="code" x="24" y="72"><tspan class="prompt">~/git/payments-service $</tspan> <tspan class="cmd">awsvm local</tspan> production</text>
+  </g>
+  <g class="line l2">
+    <text class="code" x="24" y="96"><tspan class="ok">Pinned local .awsvm to "production"</tspan> <tspan class="muted">(~/.aws -&gt; ~/.awsvm/configurations/production)</tspan></text>
+  </g>
+
+  <!-- Step 2: awsvm status -->
+  <g class="line l3">
+    <text class="code" x="24" y="132"><tspan class="prompt">~/git/payments-service $</tspan> <tspan class="cmd">awsvm status</tspan></text>
+  </g>
+  <g class="line l4">
+    <text class="code" x="24" y="156"><tspan class="cmd">Active Config:</tspan>  <tspan class="ok">production</tspan>   <tspan class="cmd">Default:</tspan> staging   <tspan class="cmd">Local (.awsvm):</tspan> production</text>
+    <text class="code" x="24" y="178"><tspan class="cmd">Profiles:</tspan>       default (us-east-1) · admin (us-west-2) · readonly (eu-central-1)</text>
+  </g>
+
+  <!-- Step 3: Agent structured inventory -->
+  <g class="line l5">
+    <text class="code" x="24" y="214"><tspan class="prompt">~/git/payments-service $</tspan> <tspan class="cmd">awsvm</tspan> <tspan class="flag">--output json</tspan> inventory</text>
+  </g>
+  <g class="line l6">
+    <text class="code" x="24" y="238">{ <tspan class="json-key">"ok"</tspan>: <tspan class="json-bool">true</tspan>, <tspan class="json-key">"current"</tspan>: <tspan class="json-str">"production"</tspan>, <tspan class="json-key">"default"</tspan>: <tspan class="json-str">"staging"</tspan>,</text>
+    <text class="code" x="24" y="260">  <tspan class="json-key">"summary"</tspan>: { <tspan class="json-key">"total"</tspan>: 3, <tspan class="json-key">"succeeded"</tspan>: 3, <tspan class="json-key">"read_only"</tspan>: <tspan class="json-bool">false</tspan> },</text>
+    <text class="code" x="24" y="282">  <tspan class="json-key">"results"</tspan>: [{ <tspan class="json-key">"target"</tspan>: <tspan class="json-str">"production"</tspan>, <tspan class="json-key">"profiles"</tspan>: [<tspan class="json-str">"default"</tspan>, <tspan class="json-str">"admin"</tspan>] }] }</text>
+  </g>
+
+  <!-- Step 4: Safety Guardrail (--read-only) -->
+  <g class="line l7">
+    <text class="code" x="24" y="318"><tspan class="prompt">~/git/payments-service $</tspan> <tspan class="cmd">awsvm</tspan> <tspan class="flag">--output json --read-only</tspan> delete production</text>
+  </g>
+  <g class="line l8">
+    <text class="code" x="24" y="342">{ <tspan class="json-key">"ok"</tspan>: <tspan class="json-bool">false</tspan>, <tspan class="json-key">"error_category"</tspan>: <tspan class="err">"policy_blocked"</tspan>,</text>
+    <text class="code" x="24" y="364">  <tspan class="json-key">"error"</tspan>: <tspan class="json-str">"Operation 'delete' blocked by --read-only policy"</tspan> }</text>
+  </g>
+
+  <!-- Step 5: MCP auto-install -->
+  <g class="line l9">
+    <text class="code" x="24" y="400"><tspan class="prompt">~/git/payments-service $</tspan> <tspan class="cmd">awsvm mcp</tspan> <tspan class="flag">--install --read-only</tspan></text>
+    <text class="code" x="24" y="422"><tspan class="ok">✓ Registered awsvm MCP server in Claude Code, Cursor, and Antigravity</tspan></text>
+  </g>
+</svg>
