@@ -152,6 +152,33 @@ teardown() {
 
   run awsvm init - fish
   [ "$status" -eq 0 ]
+
+  run awsvm init
+  [ "$status" -eq 1 ]
+
+  run awsvm init tcsh
+  [ "$status" -eq 1 ]
+
+  run awsvm copy --complete
+  [ "$status" -eq 0 ]
+
+  run awsvm rename --complete
+  [ "$status" -eq 0 ]
+
+  run awsvm delete --complete
+  [ "$status" -eq 0 ]
+
+  run awsvm default --complete
+  [ "$status" -eq 0 ]
+
+  run awsvm edit --complete
+  [ "$status" -eq 0 ]
+
+  run awsvm export --complete
+  [ "$status" -eq 0 ]
+
+  run "$(awsvm prefix)/libexec/awsvm" version
+  [ "$status" -eq 0 ]
 }
 
 @test "error validation on copy, rename, default, and import" {

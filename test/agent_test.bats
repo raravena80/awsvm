@@ -142,6 +142,14 @@ EOF
   [ "$status" -eq 1 ]
   echo "$output" | jq -e '.ok == false and .results[0].error_category == "not_found"' >/dev/null
 
+  run awsvm --output json copy nonexistent_cfg dst
+  [ "$status" -eq 1 ]
+  echo "$output" | jq -e '.ok == false and .results[0].error_category == "not_found"' >/dev/null
+
+  run awsvm --output json rename nonexistent_cfg dst
+  [ "$status" -eq 1 ]
+  echo "$output" | jq -e '.ok == false and .results[0].error_category == "not_found"' >/dev/null
+
   run awsvm --output json export
   [ "$status" -eq 1 ]
   echo "$output" | jq -e '.ok == false and .results[0].error_category == "validation_error"' >/dev/null
